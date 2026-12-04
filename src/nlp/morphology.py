@@ -86,7 +86,7 @@ def compare_stem_vs_lemma(sample_tokens: List[str]) -> List[Dict[str, str]]:
     """
     Genera una tabla comparativa término a término entre Stemming y Lematización.
 
-    Útil para la exposición del proyecto y la defensa de la elección de método.
+    Útil para comparar empíricamente el resultado de ambos métodos morfológicos.
     """
     stemmed = apply_stemming(sample_tokens)
     lemmatized = apply_lemmatization(sample_tokens)

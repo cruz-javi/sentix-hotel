@@ -99,12 +99,12 @@ class TextPreprocessor(BaseEstimator, TransformerMixin):
         Retorna la transformación del texto en cada etapa individual.
 
         Utilizado por el endpoint /api/nlp-steps del backend para alimentar
-        la vista interactiva del frontend requerida por la rúbrica del docente.
+        la vista interactiva de explicabilidad en el frontend.
         """
         lexical_units = self._extract_lexical_units(text)
         no_stopwords = lexical_units["tokens_no_stopwords"]
 
-        # Se calculan ambas morfologías para evidenciar la comparativa exigida por el curso
+        # Se calculan ambas morfologías para habilitar la comparativa en tiempo real
         stemmed = apply_stemming(no_stopwords)
         lemmatized = apply_lemmatization(no_stopwords)
         active_tokens = lemmatized if self.use_lemmatization else stemmed

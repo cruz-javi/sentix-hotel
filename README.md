@@ -7,10 +7,11 @@ Proyecto Integrador para la materia **Tópicos y Programación Avanzada** (Prime
 
 ## 1. Documentación Oficial para la Presentación y Evaluación
 
-En cumplimiento con los entregables obligatorios establecidos en la Sección 7 de la guía del proyecto:
+Entregables documentales del proyecto ubicados en `docs/presentaciones/`:
 
-* **Informe Técnico Oficial:** [`docs/informe_tecnico.md`](docs/informe_tecnico.md) (Problema, dataset, decisiones de PLN, comparativa empírica de modelos y arquitectura).
-* **Diapositivas de la Exposición:** [`docs/diapositivas_presentacion.html`](docs/diapositivas_presentacion.html) (Presentación interactiva de 10 minutos con métricas, gráficos y temporizador, ejecutable en cualquier navegador).
+* **Informe Técnico Oficial:** [`docs/presentaciones/informe_tecnico.md`](docs/presentaciones/informe_tecnico.md) (Problema, dataset, decisiones de PLN, comparativa empírica de modelos y arquitectura).
+* **Diapositivas Interactivas:** [`docs/presentaciones/diapositivas_presentacion.html`](docs/presentaciones/diapositivas_presentacion.html) (Presentación interactiva de 10 minutos con métricas y gráficos, ejecutable en cualquier navegador).
+* **Presentación PDF:** [`docs/presentaciones/Sentix-Hotel · Presentación.pdf`](docs/presentaciones/Sentix-Hotel%20%C2%B7%20Presentaci%C3%B3n.pdf) (Versión exportada para exposición).
 * **Registro de Aportes y Commits:** [`CONTRIBUCIONES.md`](CONTRIBUCIONES.md) (Trazabilidad comprobable de tareas y commits por integrante).
 * **Notebook de EDA y Experimentos:** [`notebooks/01_eda_exploratorio.ipynb`](notebooks/01_eda_exploratorio.ipynb) (Ejecutado con outputs y distribuciones visuales).
 
@@ -115,9 +116,11 @@ proyecto1/
 ├── data/
 │   ├── raw/                 # Dataset crudo (hotel_reviews_es.csv)
 │   └── processed/           # Particiones train/test estratificadas
-├── docs/                    # Documentación oficial para la presentación
-│   ├── informe_tecnico.md   # Informe técnico breve solicitado por el docente
-│   └── diapositivas_presentacion.html # Diapositivas interactivas (10 min)
+├── docs/
+│   └── presentaciones/      # Documentación y presentaciones oficiales del proyecto
+│       ├── informe_tecnico.md
+│       ├── diapositivas_presentacion.html
+│       └── Sentix-Hotel · Presentación.pdf
 ├── models/                  # Artefactos serializados (.joblib y métricas JSON)
 ├── notebooks/               # Jupyter Notebook de EDA ejecutado con outputs
 ├── src/

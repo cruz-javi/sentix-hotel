@@ -2,8 +2,7 @@
 Configuración global centralizada para el proyecto Sentix-Hotel.
 
 Centraliza hiperparámetros, rutas, constantes de NLP y umbrales para garantizar
-la reproducibilidad de experimentos y permitir modificaciones rápidas en vivo
-durante la defensa individual del proyecto.
+la reproducibilidad de experimentos y permitir ajustes desde un único módulo.
 """
 
 from pathlib import Path
@@ -43,7 +42,7 @@ NEGATION_WORDS: List[str] = [
     "ningunas",
 ]
 
-# Stopwords personalizadas del dominio hotelero que pueden modificarse en vivo
+# Stopwords personalizadas del dominio hotelero configurables centralmente
 CUSTOM_STOPWORDS: List[str] = [
     "hotel",
     "habitacion",

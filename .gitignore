@@ -1,30 +1,34 @@
-# Entornos virtuales
+# Entornos virtuales y variables de entorno
 venv/
 .venv/
 env/
 ENV/
 env.bak/
 venv.bak/
+.env
+.env.*
 
-# Caché de Python
+# Caché y pruebas de Python
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 .pytest_cache/
+.coverage
+htmlcov/
 
 # Jupyter Notebooks
 .ipynb_checkpoints/
 *-checkpoint.ipynb
 
-# Distribuciones y builds
+# Distribuciones, builds y temporales
 build/
 dist/
 *.egg-info/
 .eggs/
-
-# Artefactos y modelos pesados locales (opcional mantener el final)
 *.joblib.tmp
+*.log
+outputs/
 
 # Frontend (Node / Vite)
 frontend/node_modules/
@@ -45,10 +49,15 @@ Thumbs.db
 *.swp
 *.swo
 
-# Archivos de depuración y temporales
-*.log
+# Contexto interno de agentes y asistentes (no corresponde al entregable)
+.agents/
+AGENTS.md
+.claude/
+.cursor/
+.gemini/
+.windsurf/
+.antigravity/
 
-# Guías internas y notas de apoyo para la defensa
-docs/guia_defensa_y_modificaciones_en_vivo.md
-docs/outputs/
-
+# Documentación: ignorar todo en docs/ excepto docs/presentaciones/
+docs/*
+!docs/presentaciones/

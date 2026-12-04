@@ -3,7 +3,7 @@
 **Materia:** Tópicos y Programación Avanzada (Primer Parcial)  
 **Integrantes:** Javier y José  
 
-Este documento registra formalmente la división de tareas y la contribución comprobable de cada integrante, manteniendo estricta correspondencia con el historial de commits en Git según lo solicitado por el docente en las Secciones 6.1, 6.2 y 7 de la guía del proyecto integrador.
+Este documento registra formalmente la división de tareas y la contribución comprobable de cada integrante, manteniendo estricta correspondencia con el historial de commits en Git.
 
 ---
 
@@ -42,4 +42,4 @@ Este documento registra formalmente la división de tareas y la contribución co
 
 ## 2. Declaración de Compromiso y Honestidad Académica
 
-Todos los integrantes del equipo participaron activamente en el diseño, desarrollo, pruebas y documentación del sistema. Cada miembro comprende la totalidad del flujo de datos, desde la entrada de texto crudo en el frontend hasta la predicción matemática del modelo en el backend, estando plenamente capacitado para su defensa individual y para la implementación de las modificaciones en vivo requeridas por el docente.
+Todos los integrantes del equipo participaron activamente en el diseño, desarrollo, pruebas y documentación del sistema. Cada miembro comprende la totalidad del flujo de datos, desde la entrada de texto crudo en el frontend hasta la predicción matemática del modelo en el backend.

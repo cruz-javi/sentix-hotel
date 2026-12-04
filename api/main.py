@@ -265,7 +265,7 @@ async def explain_nlp_steps(request: NlpStepsRequest):
     """
     Desglosa el texto paso a paso en cada fase del pipeline de NLP.
 
-    Alimenta la vista interactiva requerida por el docente en el frontend.
+    Alimenta la vista interactiva de explicabilidad en el frontend.
     """
     pipeline = app_state.get("pipeline")
     if pipeline is None or "preprocessor" not in pipeline.named_steps:
