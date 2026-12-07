@@ -112,8 +112,8 @@ docker compose up --build
 Compilada en React + Vite + Tailwind CSS bajo paleta clara minimalista 60-30-10 en escala de 8px, iconografía Lucide SVG y modal unificado de feedback, centrada en el agente operativo:
 
 1. **Asistente Operativo (Vista principal):** consola gerencial con botones de casos reproducibles, sincronización en vivo de reseñas QR enviadas desde móvil, traza paso a paso, bandejas operativas (Inbox, Tickets, Bonos, Bitácora) y aprobación/ajuste/rechazo HITL.
-2. **Portal Huésped y QR:** generador de código QR SVG real e imprimible (genérico del hotel o por habitación), detector de IP Wi-Fi local y campo para URL pública de túnel (`ngrok` / Cloudflare / DevTunnel), junto con simulador directo de webhook y vista móvil aislada en `/?portal=qr`.
-3. **Laboratorio ML (Fase 1 · Vista secundaria):** agrupa las herramientas base del clasificador (*Clasificador en Vivo*, *Pipeline PLN*, *Métricas del Modelo* y *Lote CSV*).
+2. **Portal Huésped y QR:** generador de código QR SVG real e imprimible (genérico del hotel o por habitación), detector de IP Wi-Fi local y URL configurable del servidor, junto con simulador directo de webhook y vista móvil aislada en `/?portal=qr`.
+3. **Laboratorio ML:** vista secundaria con las herramientas base del clasificador (*Clasificador en Vivo*, *Pipeline PLN*, *Métricas del Modelo* y *Lote CSV*).
 
 ---
 

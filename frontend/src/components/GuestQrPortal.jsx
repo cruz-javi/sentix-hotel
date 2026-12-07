@@ -35,18 +35,11 @@ const GUEST_SAMPLES = {
   },
 };
 
-const TUNNEL_URL_STORAGE_KEY = 'sentix_hotel_tunnel_url';
-
 export default function GuestQrPortal({ onShowFeedback, onWebhookCompleted, onOpenWorkspace }) {
-  const [urlSourceMode, setUrlSourceMode] = useState('lan'); // 'lan' | 'tunnel' | 'origin'
+  // Modo de conexión simple y realista: Wi-Fi local (LAN) o URL local/desplegada
+  const [urlSourceMode, setUrlSourceMode] = useState('lan'); // 'lan' | 'custom'
   const [networkInfo, setNetworkInfo] = useState(null);
-  const [tunnelUrl, setTunnelUrl] = useState(() => {
-    try {
-      return localStorage.getItem(TUNNEL_URL_STORAGE_KEY) || '';
-    } catch {
-      return '';
-    }
-  });
+  const [customBaseUrl, setCustomBaseUrl] = useState(() => window.location.origin);
   const [qrScope, setQrScope] = useState('generic'); // 'generic' | 'room'
   const [qrRoomNumber, setQrRoomNumber] = useState('304');
   const [qrSvgString, setQrSvgString] = useState('');
@@ -71,10 +64,10 @@ export default function GuestQrPortal({ onShowFeedback, onWebhookCompleted, onOp
         if (!active) return;
         setNetworkInfo(data);
         if (!data.recommended_lan_url) {
-          setUrlSourceMode('origin');
+          setUrlSourceMode('custom');
         }
       } catch {
-        if (active) setUrlSourceMode('origin');
+        if (active) setUrlSourceMode('custom');
       }
     }
 
@@ -84,25 +77,13 @@ export default function GuestQrPortal({ onShowFeedback, onWebhookCompleted, onOp
     };
   }, []);
 
-  const handleTunnelUrlChange = (value) => {
-    setTunnelUrl(value);
-    try {
-      localStorage.setItem(TUNNEL_URL_STORAGE_KEY, value);
-    } catch {
-      // Ignora restricciones de almacenamiento privado
-    }
-  };
-
   const resolvedBaseUrl = useMemo(() => {
-    if (urlSourceMode === 'tunnel') {
-      const cleaned = tunnelUrl.trim().replace(/\/+$/, '');
-      if (cleaned) return cleaned;
-    }
     if (urlSourceMode === 'lan' && networkInfo?.recommended_lan_url) {
       return networkInfo.recommended_lan_url;
     }
-    return window.location.origin;
-  }, [urlSourceMode, tunnelUrl, networkInfo]);
+    const cleaned = customBaseUrl.trim().replace(/\/+$/, '');
+    return cleaned || window.location.origin;
+  }, [urlSourceMode, customBaseUrl, networkInfo]);
 
   const qrTargetUrl = useMemo(() => {
     const params = new URLSearchParams({ portal: 'qr' });
@@ -119,7 +100,7 @@ export default function GuestQrPortal({ onShowFeedback, onWebhookCompleted, onOp
       try {
         const svgMarkup = await QRCode.toString(qrTargetUrl, {
           type: 'svg',
-          width: 240,
+          width: 224,
           margin: 2,
           errorCorrectionLevel: 'M',
           color: {
@@ -157,7 +138,7 @@ export default function GuestQrPortal({ onShowFeedback, onWebhookCompleted, onOp
       onShowFeedback?.({
         type: 'warning',
         title: 'Copia Manual',
-        message: 'Copia directamente la URL mostrada bajo el QR.',
+        message: 'Copia directamente la URL mostrada bajo el código QR.',
         details: qrTargetUrl,
       });
     }
@@ -255,7 +236,7 @@ export default function GuestQrPortal({ onShowFeedback, onWebhookCompleted, onOp
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Columna izquierda: Configuración de destino QR + Tarjeta imprimible */}
+      {/* Columna izquierda: Generador y Tarjeta imprimible */}
       <div className="lg:col-span-6 space-y-6">
         <div className="no-print sx-surface-card rounded-xl p-6 space-y-4">
           <div className="border-b border-hairline pb-4">
@@ -263,68 +244,69 @@ export default function GuestQrPortal({ onShowFeedback, onWebhookCompleted, onOp
               Generador QR Imprimible y Escaneo Móvil
             </h2>
             <p className="text-xs text-ink-muted mt-1 leading-relaxed">
-              Genera un código QR escaneable para teléfono apuntando por red Wi-Fi local o mediante URL pública de túnel (ngrok, Cloudflare o DevTunnel).
+              Escanea con la cámara del celular en la misma red Wi-Fi o apunta a la URL donde despliegues el servicio.
             </p>
           </div>
 
           <div className="space-y-2">
             <span className="text-xs font-semibold text-ink block">
-              Destino de conexión para el teléfono
+              Conexión de destino
             </span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {[
-                { id: 'lan', label: 'Wi-Fi LAN', icon: Wifi },
-                { id: 'tunnel', label: 'Túnel / ngrok', icon: Globe },
-                { id: 'origin', label: 'Navegador actual', icon: ExternalLink },
-              ].map((opt) => {
-                const Icon = opt.icon;
-                const active = urlSourceMode === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setUrlSourceMode(opt.id)}
-                    className={`h-10 px-3 rounded-lg text-xs font-medium border transition-all flex items-center justify-center gap-1.5 sx-press ${
-                      active
-                        ? 'bg-brand-tint border-brand text-brand font-semibold'
-                        : 'bg-canvas border-hairline text-ink-muted hover:text-ink hover:border-border-strong'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setUrlSourceMode('lan')}
+                className={`h-10 px-3 rounded-lg text-xs font-medium border transition-all flex items-center justify-center gap-2 sx-press ${
+                  urlSourceMode === 'lan'
+                    ? 'bg-brand-tint border-brand text-brand font-semibold'
+                    : 'bg-canvas border-hairline text-ink-muted hover:text-ink hover:border-border-strong'
+                }`}
+              >
+                <Wifi className="w-3.5 h-3.5" />
+                <span>Wi-Fi LAN (Teléfono)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setUrlSourceMode('custom')}
+                className={`h-10 px-3 rounded-lg text-xs font-medium border transition-all flex items-center justify-center gap-2 sx-press ${
+                  urlSourceMode === 'custom'
+                    ? 'bg-brand-tint border-brand text-brand font-semibold'
+                    : 'bg-canvas border-hairline text-ink-muted hover:text-ink hover:border-border-strong'
+                }`}
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>Local / URL del servidor</span>
+              </button>
             </div>
 
-            {urlSourceMode === 'tunnel' ? (
-              <div className="pt-2 space-y-1 sx-view-enter">
-                <label htmlFor="tunnel-url-input" className="text-xs font-medium text-ink-muted block">
-                  URL pública del túnel (ej. https://mi-hotel.ngrok-free.app)
-                </label>
-                <input
-                  id="tunnel-url-input"
-                  type="url"
-                  value={tunnelUrl}
-                  onChange={(e) => handleTunnelUrlChange(e.target.value)}
-                  placeholder="https://xxxx.ngrok-free.app"
-                  className="w-full h-10 sx-input-field rounded-lg px-3 text-xs font-mono"
-                />
-              </div>
-            ) : urlSourceMode === 'lan' ? (
+            {urlSourceMode === 'lan' ? (
               <div className="p-3 rounded-lg bg-subtle border border-hairline text-xs text-ink-muted space-y-1 sx-view-enter">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="font-medium text-ink">IP local detectada:</span>
                   <span className="font-mono font-semibold text-brand">
-                    {networkInfo?.recommended_lan_url || 'No detectada (se usará host actual)'}
+                    {networkInfo?.recommended_lan_url || 'No detectada (usa servidor actual)'}
                   </span>
                 </div>
                 <p className="text-[11px] text-ink-muted">
-                  Para que el celular conecte en tu mismo Wi-Fi, inicia el servidor con{' '}
-                  <code className="font-mono font-semibold text-ink">.\start.ps1 -Lan</code>.
+                  Inicia con <code className="font-mono font-semibold text-ink">.\start.ps1 -Lan</code> para aceptar escaneos desde celulares en tu Wi-Fi.
                 </p>
               </div>
-            ) : null}
+            ) : (
+              <div className="pt-1 space-y-1 sx-view-enter">
+                <label htmlFor="custom-base-url" className="text-xs font-medium text-ink-muted block">
+                  URL base del servidor
+                </label>
+                <input
+                  id="custom-base-url"
+                  type="url"
+                  value={customBaseUrl}
+                  onChange={(e) => setCustomBaseUrl(e.target.value)}
+                  placeholder="http://127.0.0.1:8000"
+                  className="w-full h-10 sx-input-field rounded-lg px-3 text-xs font-mono"
+                />
+              </div>
+            )}
           </div>
 
           <div className="space-y-2 pt-2">
@@ -378,7 +360,7 @@ export default function GuestQrPortal({ onShowFeedback, onWebhookCompleted, onOp
           </div>
         </div>
 
-        {/* Tarjeta Imprimible (aislada al pulsar Imprimir) */}
+        {/* Tarjeta Imprimible (se imprime limpia de forma aislada) */}
         <div className="print-only-sheet sx-surface-card rounded-xl p-6 text-center space-y-4">
           <div className="flex items-center justify-center gap-2">
             <Hotel className="w-5 h-5 text-brand" />
@@ -389,12 +371,12 @@ export default function GuestQrPortal({ onShowFeedback, onWebhookCompleted, onOp
 
           <div className="space-y-1">
             <h3 className="text-base font-semibold text-ink">
-              Tu opinión mejora cada detalle de tu estadía
+              Califica tu estadía
             </h3>
             <p className="text-xs text-ink-muted">
               {qrScope === 'room' && qrRoomNumber.trim()
-                ? `Habitación ${qrRoomNumber.trim()} · Escanea con la cámara de tu teléfono`
-                : 'Escanea este código e indica tu número de habitación'}
+                ? `Habitación ${qrRoomNumber.trim()} · Escanea con tu teléfono`
+                : 'Escanea e indica tu habitación'}
             </p>
           </div>
 
@@ -471,7 +453,7 @@ export default function GuestQrPortal({ onShowFeedback, onWebhookCompleted, onOp
         </div>
       </div>
 
-      {/* Columna derecha: Simulador directo + acuse en tiempo real */}
+      {/* Columna derecha: Simulador directo en navegador */}
       <div className="no-print lg:col-span-6 space-y-6">
         <form
           onSubmit={handleSubmitWebhook}
@@ -487,8 +469,7 @@ export default function GuestQrPortal({ onShowFeedback, onWebhookCompleted, onOp
                   Simulador Rápido de Recepción QR
                 </h2>
                 <p className="text-xs text-ink-muted">
-                  Envía reseñas directamente al webhook{' '}
-                  <code className="font-mono font-semibold text-ink">/api/webhooks/review</code> sin cambiar de dispositivo
+                  Prueba envíos al webhook <code className="font-mono font-semibold text-ink">/api/webhooks/review</code> en pantalla
                 </p>
               </div>
             </div>

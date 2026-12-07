@@ -352,12 +352,12 @@ export default function AgentWorkspace({
           />
         </div>
 
-        <div className="col-span-2 flex items-center gap-2">
+        <div className="col-span-2 flex flex-wrap sm:flex-nowrap items-center gap-2">
           <button
             type="button"
             onClick={() => setLiveSync((prev) => !prev)}
             title="Sincronización automática cada 3,5 segundos para ver escaneos desde el celular"
-            className={`h-full px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-all flex-1 sx-press ${
+            className={`min-h-[44px] h-full px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-all flex-1 sx-press ${
               liveSync
                 ? 'bg-brand-tint border-brand text-brand font-semibold'
                 : 'sx-btn-secondary'
@@ -371,7 +371,7 @@ export default function AgentWorkspace({
             type="button"
             onClick={fetchOperations}
             aria-label="Actualizar bandeja operativa"
-            className="h-full px-3 sx-btn-secondary rounded-xl text-xs font-medium flex items-center justify-center gap-1.5"
+            className="min-h-[44px] h-full px-3 sx-btn-secondary rounded-xl text-xs font-medium flex items-center justify-center gap-1.5"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Actualizar</span>
@@ -381,7 +381,7 @@ export default function AgentWorkspace({
             type="button"
             onClick={handleResetDemo}
             aria-label="Reiniciar estado operativo"
-            className="h-full px-3 bg-surface hover:bg-[#FEF2F2] border border-hairline hover:border-[#FCA5A5] rounded-xl text-xs font-medium text-ink-muted hover:text-[#7F1D1D] flex items-center justify-center gap-1.5 transition-colors sx-press"
+            className="min-h-[44px] h-full px-3 bg-surface hover:bg-[#FEF2F2] border border-hairline hover:border-[#FCA5A5] rounded-xl text-xs font-medium text-ink-muted hover:text-[#7F1D1D] flex items-center justify-center gap-1.5 transition-colors sx-press"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>Reiniciar</span>
@@ -676,7 +676,7 @@ export default function AgentWorkspace({
 
         {/* Columna derecha: Bandeja viva */}
         <div className="lg:col-span-5 sx-surface-card p-6 rounded-xl space-y-4">
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-subtle border border-hairline text-xs font-medium overflow-x-auto">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-lg bg-subtle border border-hairline text-xs font-medium">
             {[
               { key: 'inbox', label: 'Inbox QR', icon: Inbox },
               { key: 'tickets', label: 'Tickets', icon: Wrench },

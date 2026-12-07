@@ -222,7 +222,7 @@ export default function App() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-1 p-1 rounded-lg bg-subtle border border-hairline overflow-x-auto">
+              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-subtle border border-hairline">
                 {mlSubTabs.map((tab) => {
                   const Icon = tab.icon;
                   const active = mlSubTab === tab.id;
@@ -310,10 +310,10 @@ export default function App() {
       <footer className="no-print border-t border-hairline py-4 text-xs text-ink-muted bg-surface">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span className="font-medium text-ink">
-            Sentix-Hotel Ops · Agente Operativo de Calidad Hotelera
+            Sentix-Hotel Ops · Calidad Hotelera
           </span>
           <span className="font-mono text-[11px] text-ink-faint">
-            FastAPI · Sentix ML Pipeline · Router + Tool Use + HITL
+            Sentix ML Pipeline · Router + Tool Use + HITL
           </span>
         </div>
       </footer>

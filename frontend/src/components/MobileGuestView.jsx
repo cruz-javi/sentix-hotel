@@ -89,7 +89,7 @@ export default function MobileGuestView({ initialRoom = '' }) {
               Sentix Grand Hotel
             </h1>
             <p className="text-xs text-ink-muted">
-              Portal directo de atención al huésped
+              Atención al huésped
             </p>
           </div>
         </header>
@@ -101,10 +101,10 @@ export default function MobileGuestView({ initialRoom = '' }) {
           >
             <div className="space-y-1 border-b border-hairline pb-4">
               <h2 className="text-base font-semibold text-ink">
-                ¿Cómo ha sido tu estadía?
+                Califica tu estadía
               </h2>
               <p className="text-xs text-ink-muted leading-relaxed">
-                Tu comentario llega directamente a nuestro equipo de calidad para atender cualquier detalle o agradecer tu visita.
+                Comparte tu experiencia y te atenderemos de inmediato.
               </p>
             </div>
 
