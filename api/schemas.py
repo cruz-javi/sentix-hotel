@@ -3,7 +3,7 @@ Esquemas Pydantic para validación y serialización de datos de la API REST.
 Garantiza validación estricta de entradas y contratos tipados para el frontend.
 """
 
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Literal
 from pydantic import BaseModel, Field, field_validator
 from src.config import MIN_WORD_COUNT, MAX_TEXT_LENGTH
 
@@ -159,3 +159,115 @@ class ThresholdResponse(BaseModel):
 
     decision_threshold: float = Field(..., description="Umbral de decisión vigente")
     message: str = Field(..., description="Mensaje de confirmación")
+
+
+class WebhookReviewRequest(BaseModel):
+    """Solicitud entrante desde el Portal QR del huésped o webhook externo."""
+
+    review_text: str = Field(
+        ...,
+        description="Texto de la reseña o comentario enviado por el huésped",
+        min_length=1,
+        max_length=MAX_TEXT_LENGTH,
+        examples=["La habitación 304 tenía humedad y el aire no enfriaba; pido un bono de 50 dólares."],
+    )
+    room_number: str = Field(default="Sin especificar", max_length=32)
+    guest_name: str = Field(default="Huésped", max_length=80)
+    channel: str = Field(default="Portal QR Habitación", max_length=60)
+    auto_process: bool = Field(
+        default=True,
+        description="Si es True, dispara automáticamente el flujo del agente operativo",
+    )
+    simulate_ml_failure: bool = Field(
+        default=False,
+        description="Activa simulación controlada de fallo del servicio ML para auditoría",
+    )
+
+    @field_validator("review_text")
+    @classmethod
+    def validate_non_blank_review(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("El texto de la reseña no puede contener solo espacios en blanco.")
+        return stripped
+
+
+class AgentRunRequest(BaseModel):
+    """Solicitud directa al agente operativo desde consola o re-procesamiento de Inbox."""
+
+    message: str = Field(
+        ...,
+        description="Mensaje, reseña o consulta operativa dirigida al agente",
+        min_length=1,
+        max_length=MAX_TEXT_LENGTH,
+        examples=["¿Qué tickets operativos tenemos abiertos y cuál es la política de compensaciones?"],
+    )
+    source_channel: str = Field(default="Consola Gerencia", max_length=60)
+    review_id: Optional[str] = Field(
+        default=None,
+        description="ID opcional de una reseña ya registrada en el Inbox (ej. REV-001)",
+    )
+    room_number: Optional[str] = Field(default=None, max_length=32)
+    guest_name: Optional[str] = Field(default=None, max_length=80)
+    is_guest_review: bool = Field(default=False)
+    simulate_ml_failure: bool = Field(default=False)
+
+    @field_validator("message")
+    @classmethod
+    def validate_non_blank_message(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("El mensaje no puede estar vacío.")
+        return stripped
+
+
+class AgentDecisionRequest(BaseModel):
+    """Decisión humana (Human in the Loop) sobre un punto de control pausado."""
+
+    checkpoint_id: str = Field(..., min_length=3, max_length=40)
+    decision: Literal["aprobar", "rechazar"]
+    updated_amount_usd: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=500.0,
+        description="Monto corregido opcional en USD al aprobar una compensación",
+    )
+    reviewer_note: str = Field(default="", max_length=300)
+    reviewed_by: str = Field(default="Gerencia", max_length=80)
+
+
+class AgentExecutionResponse(BaseModel):
+    """Resultado integral y traza auditable de una corrida o reanudación del agente."""
+
+    status: str
+    response_text: str
+    route: str
+    route_confidence: float
+    route_reason: str
+    ml_classification: Optional[Dict[str, Any]] = None
+    created_ticket: Optional[Dict[str, Any]] = None
+    pending_checkpoint: Optional[Dict[str, Any]] = None
+    resolved_compensation: Optional[Dict[str, Any]] = None
+    review_id: Optional[str] = None
+    trace: List[Dict[str, Any]] = Field(default_factory=list)
+    llm_calls: int = 0
+    total_latency_ms: float = 0.0
+
+
+class WebhookReviewResponse(BaseModel):
+    """Respuesta del webhook QR con el registro de Inbox y ejecución opcional del agente."""
+
+    inbox_item: Dict[str, Any]
+    agent_result: Optional[AgentExecutionResponse] = None
+
+
+class OperationsSummaryResponse(BaseModel):
+    """Estado consolidado de bandeja QR, tickets, compensaciones, pausas y bitácora."""
+
+    counts: Dict[str, int]
+    inbox_reviews: List[Dict[str, Any]]
+    tickets: List[Dict[str, Any]]
+    compensations: List[Dict[str, Any]]
+    pending_approvals: List[Dict[str, Any]]
+    audit_logs: List[Dict[str, Any]]
+    policies: Dict[str, Any]

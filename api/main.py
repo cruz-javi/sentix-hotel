@@ -34,6 +34,7 @@ from src.config import (
     RANDOM_STATE,
 )
 from src.nlp.morphology import is_spacy_model_available
+from src.agent import AgentOrchestrator, HotelOperationsStore
 from api.schemas import (
     PredictionRequest,
     PredictionResponse,
@@ -46,6 +47,12 @@ from api.schemas import (
     RuntimeConfigResponse,
     ThresholdUpdateRequest,
     ThresholdResponse,
+    WebhookReviewRequest,
+    WebhookReviewResponse,
+    AgentRunRequest,
+    AgentDecisionRequest,
+    AgentExecutionResponse,
+    OperationsSummaryResponse,
 )
 
 # Estado global de la aplicación (artefactos cargados en memoria)
@@ -53,6 +60,8 @@ app_state: Dict[str, Any] = {
     "pipeline": None,
     "metrics_report": None,
     "decision_threshold": DEFAULT_DECISION_THRESHOLD,
+    "agent_store": None,
+    "agent_llm_client": None,
 }
 
 # El nombre del código 422 cambió en versiones recientes de Starlette; se usa el entero
@@ -73,6 +82,10 @@ async def lifespan(app: FastAPI):
         with open(METRICS_REPORT_PATH, "r", encoding="utf-8") as f:
             app_state["metrics_report"] = json.load(f)
         print(f"[API Startup] Reporte de métricas cargado desde: {METRICS_REPORT_PATH}")
+
+    app_state.setdefault("decision_threshold", DEFAULT_DECISION_THRESHOLD)
+    if app_state.get("agent_store") is None:
+        app_state["agent_store"] = HotelOperationsStore()
 
     yield
 
@@ -310,6 +323,139 @@ async def get_metrics():
             detail="No se encontró el reporte de métricas. Ejecute el entrenamiento para generarlo.",
         )
     return report
+
+
+def _get_agent_store() -> HotelOperationsStore:
+    store = app_state.get("agent_store")
+    if store is None:
+        store = HotelOperationsStore()
+        app_state["agent_store"] = store
+    return store
+
+
+def _build_agent_orchestrator() -> AgentOrchestrator:
+    return AgentOrchestrator(
+        store=_get_agent_store(),
+        llm_client=app_state.get("agent_llm_client"),
+        pipeline=app_state.get("pipeline"),
+        metrics_report=app_state.get("metrics_report"),
+        decision_threshold=float(app_state.get("decision_threshold", DEFAULT_DECISION_THRESHOLD)),
+    )
+
+
+@app.post("/api/webhooks/review", response_model=WebhookReviewResponse, tags=["Portal QR y Webhooks"])
+def ingest_guest_review_webhook(request: WebhookReviewRequest):
+    """
+    Recibe reseñas desde el Portal QR de habitación o webhooks externos.
+
+    Registra la entrada en el Inbox operativo y, si `auto_process=True`,
+    ejecuta automáticamente el flujo completo del agente sobre la reseña.
+    """
+    store = _get_agent_store()
+    inbox_item = store.add_inbox_review(
+        review_text=request.review_text,
+        room_number=request.room_number,
+        guest_name=request.guest_name,
+        channel=request.channel,
+    )
+
+    agent_result = None
+    if request.auto_process:
+        orchestrator = _build_agent_orchestrator()
+        execution = orchestrator.run(
+            request.review_text,
+            source_channel=request.channel,
+            room_number=inbox_item["room_number"],
+            guest_name=inbox_item["guest_name"],
+            review_id=inbox_item["review_id"],
+            is_guest_review=True,
+            simulate_ml_failure=request.simulate_ml_failure,
+        )
+        agent_result = AgentExecutionResponse(**execution.to_dict())
+        updated_item = store.get_inbox_review(inbox_item["review_id"])
+        if updated_item is not None:
+            inbox_item = updated_item
+
+    return WebhookReviewResponse(inbox_item=inbox_item, agent_result=agent_result)
+
+
+@app.post("/api/agent/run", response_model=AgentExecutionResponse, tags=["Agente Operativo"])
+def run_agent_operation(request: AgentRunRequest):
+    """Ejecuta el agente operativo sobre una consulta de gerencia o reseña del Inbox."""
+    store = _get_agent_store()
+    message_text = request.message
+    room_number = request.room_number
+    guest_name = request.guest_name
+    source_channel = request.source_channel
+    is_guest_review = request.is_guest_review
+
+    if request.review_id:
+        inbox_item = store.get_inbox_review(request.review_id)
+        if inbox_item is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No existe la reseña '{request.review_id}' en el Inbox.",
+            )
+        # Cuando se atiende una reseña existente desde el Inbox, se preserva su contexto real.
+        room_number = room_number or inbox_item["room_number"]
+        guest_name = guest_name or inbox_item["guest_name"]
+        source_channel = inbox_item["channel"]
+        is_guest_review = True
+        if len(message_text.split()) <= 5 and "atender" in message_text.lower():
+            message_text = inbox_item["review_text"]
+
+    orchestrator = _build_agent_orchestrator()
+    execution = orchestrator.run(
+        message_text,
+        source_channel=source_channel,
+        room_number=room_number,
+        guest_name=guest_name,
+        review_id=request.review_id,
+        is_guest_review=is_guest_review,
+        simulate_ml_failure=request.simulate_ml_failure,
+    )
+    return AgentExecutionResponse(**execution.to_dict())
+
+
+@app.post("/api/agent/decision", response_model=AgentExecutionResponse, tags=["Agente Operativo"])
+def resolve_agent_checkpoint(request: AgentDecisionRequest):
+    """Aprueba, corrige el monto o rechaza una acción pausada (Human in the Loop)."""
+    orchestrator = _build_agent_orchestrator()
+    try:
+        execution = orchestrator.resolve_pending_action(
+            request.checkpoint_id,
+            request.decision,
+            updated_amount_usd=request.updated_amount_usd,
+            reviewer_note=request.reviewer_note,
+            reviewed_by=request.reviewed_by,
+        )
+    except ValueError as exc:
+        detail = str(exc)
+        status_code = status.HTTP_404_NOT_FOUND if "No existe" in detail else status.HTTP_400_BAD_REQUEST
+        raise HTTPException(status_code=status_code, detail=detail) from exc
+
+    return AgentExecutionResponse(**execution.to_dict())
+
+
+@app.get("/api/agent/operations", response_model=OperationsSummaryResponse, tags=["Agente Operativo"])
+def get_agent_operations():
+    """Retorna el estado operativo del Inbox QR, tickets, aprobaciones pendientes y bitácora."""
+    store = _get_agent_store()
+    summary = store.get_summary(limit=20)
+    policies_payload = store.load_policies("todas")
+    return OperationsSummaryResponse(
+        **summary,
+        audit_logs=store.read_audit_logs(limit=25),
+        policies=policies_payload.get("policies") or {},
+    )
+
+
+@app.post("/api/agent/reset", tags=["Agente Operativo"])
+def reset_agent_operations():
+    """Reinicia el estado operativo en memoria y disco para iniciar una nueva demostración."""
+    store = _get_agent_store()
+    store.reset_runtime_state()
+    return {"status": "reset", "message": "Bandeja operativa, tickets, pausas y bitácora reiniciados."}
 
 
 # Servir Frontend interactivo como archivos estáticos en la raíz
