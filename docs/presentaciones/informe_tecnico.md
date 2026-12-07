@@ -48,9 +48,13 @@ Para garantizar una evaluación estadística rigurosa y evitar fuga de informaci
 
 El pipeline de PLN se construyó como un transformador personalizado de Scikit-Learn (`TextPreprocessor`) integrado mediante la clase `Pipeline`. Esto garantiza que exactamente la misma lógica de preprocesamiento se aplique tanto en el entrenamiento como en la inferencia de la API en producción.
 
-```
-Texto Crudo ──→ [ Normalización ] ──→ [ Tokenización ] ──→ [ Stopwords + Negación ] ──→ [ Lematización ] ──→ [ TF-IDF (1,2) ] ──→ Vector
-```
+| Etapa | Componente Técnico | Operación Ejecutada |
+| :---: | :--- | :--- |
+| **1** | Normalización textual | Conversión a minúsculas, limpieza de HTML/URLs/emojis y preservación de tildes y letra `ñ`. |
+| **2** | Tokenización léxica | Segmentación alfanumérica española mediante la expresión `\b[a-záéíóúüñ]{2,}\b`. |
+| **3** | Filtrado de stopwords con negaciones | Depuración de palabras funcionales vacías reteniendo términos de negación críticos. |
+| **4** | Lematización contextual | Reducción morfológica a forma canónica mediante el modelo `es_core_news_sm` de spaCy. |
+| **5** | Vectorización TF-IDF `(1, 2)` | Construcción de la matriz dispersa de unigramas y bigramas ponderados sublinealmente. |
 
 ### 3.1 Normalización de Caracteres
 * **Conversión a Minúsculas:** Homogeneiza el espacio léxico (*"Excelente"* y *"excelente"* se mapean a la misma unidad).
@@ -118,12 +122,11 @@ El modelo se optimizó mediante `GridSearchCV` sobre el conjunto de entrenamient
 
 ### 4.4 Matriz de Confusión sobre Conjunto de Prueba ($N = 894$)
 
-```
-                       PREDICCIÓN
-                  Negativo    Positivo
- REAL  Negativo      439          8      (Especificidad: 98,21%)
-       Positivo       24        423      (Sensibilidad:  94,63%)
-```
+| Clase Real \ Predicción | Predicho Negativo | Predicho Positivo | Total / Indicador |
+| :--- | :---: | :---: | :--- |
+| **Real Negativo** | **439** (TN) | **8** (FP) | 447 (Especificidad: 98,21%) |
+| **Real Positivo** | **24** (FN) | **423** (TP) | 447 (Sensibilidad: 94,63%) |
+| **Total Test Set** | **463** | **431** | **894** (Error global: 3,58%) |
 
 * **Verdaderos Negativos (TN):** 439 reseñas negativas identificadas correctamente.
 * **Falsos Positivos (FP) - Error Tipo I:** Solo 8 reseñas negativas clasificadas erróneamente como positivas (tasa de falsa alarma: 1,79%).
@@ -144,51 +147,25 @@ El análisis de los casos mal clasificados reveló dos patrones de error princip
 
 ## 5. Arquitectura del Sistema (5 Capas Desacopladas)
 
-El sistema se estructura siguiendo un patrón desacoplado de microservicios:
+El sistema se estructura siguiendo un patrón desacoplado en cinco capas independientes:
 
-```
-[ Capa 1: Datos y EDA ]
-       │  (data/raw/hotel_reviews_es.csv ──→ notebooks/01_eda_exploratorio.ipynb)
-       ▼
-[ Capa 2: Pipeline de PLN ]  ──→  Serialización Joblib  ──→  [ models/sentix_pipeline.joblib ]
-       │  (Normalizer, Tokenizer, Stopwords, Morphology)             │
-       ▼                                                             ▼
-[ Capa 3: Modelado ML ]      ──→  Auditoría y Métricas  ──→  [ models/metrics_report.json ]
-       │  (LogisticRegression + GridSearchCV)                         │
-       ▼                                                             ▼
-[ Capa 4: API REST Backend ] ◄────────────────────────────────────────┘
-       │  (FastAPI: /predict, /predict-batch, /nlp-steps, /metrics, /config, /health)
-       ▼
-[ Capa 5: Frontend Web ]
-          (React 18 + Vite + Tailwind CSS: Clasificador en vivo, PLN paso a paso, Métricas y Batch)
-```
-
-1. **Capa 1 (Datos):** Almacenamiento versionado de datos crudos y particiones procesadas en `data/`.
-2. **Capa 2 (PLN):** Módulos puros en `src/nlp/` empaquetados en transformador Scikit-Learn.
-3. **Capa 3 (Modelos):** Entrenamiento reproducible en `src/models/train.py`, serialización en `models/sentix_pipeline.joblib` y script de auditoría en `src/models/verify_artifact.py`.
-4. **Capa 4 (Backend):** Servidor FastAPI en `api/main.py`. Valida entradas con Pydantic, expone contratos OpenAPI (`/docs`), resuelve CORS y sirve la aplicación compilada.
-5. **Capa 5 (Frontend):** Interfaz web moderna construida en React 18, Vite y Tailwind CSS bajo la regla de color 60-30-10, cero emojis y modal unificado de feedback.
+| Capa | Denominación | Módulos y Artefactos | Responsabilidad Principal |
+| :---: | :--- | :--- | :--- |
+| **1** | **Datos y EDA** | `data/raw/hotel_reviews_es.csv`, `data/processed/`, `notebooks/01_eda_exploratorio.ipynb` | Almacenamiento versionado de datos crudos, particiones estratificadas 80/20 y análisis exploratorio. |
+| **2** | **Pipeline de PLN** | `src/nlp/` (`TextPreprocessor`) | Normalización, tokenización, retención de negaciones y lematización empaquetadas en Scikit-Learn. |
+| **3** | **Modelado ML** | `src/models/train.py`, `models/sentix_pipeline.joblib`, `models/metrics_report.json` | Entrenamiento reproducible, validación cruzada, serialización y auditoría mediante `verify_artifact.py`. |
+| **4** | **API REST Backend** | `api/main.py`, `api/schemas.py` | Validación con Pydantic y exposición de endpoints (`/predict`, `/predict-batch`, `/nlp-steps`, `/metrics`, `/config`, `/health`). |
+| **5** | **Frontend Web** | `frontend/` (React 18, Vite, Tailwind CSS) | Visualización de clasificador en vivo, PLN paso a paso, métricas y análisis por lote CSV bajo paleta 60-30-10. |
 
 ---
 
 ## 6. Reproducibilidad y Despliegue
 
-* **Script de Un Solo Comando para Entrenamiento:**
-  ```bash
-  python -m src.models.train
-  ```
-* **Script de Verificación y Auditoría de Consistencia:**
-  ```bash
-  python -m src.models.verify_artifact
-  ```
-* **Suite de Pruebas Automatizadas:**
-  ```bash
-  python -m pytest tests/
-  ```
-* **Arranque Rápido en Windows (Script de Automatización):**
-  ```powershell
-  powershell -ExecutionPolicy Bypass -File .\start.ps1
-  ```
-* **Contenedorización Docker (Opcional / Valor Agregado):**
-  El proyecto cuenta con `Dockerfile` y `docker-compose.yml` multi-etapa que compila el frontend en Node.js, empaqueta el backend en Python 3.13 con spaCy y expone el servicio completo en el puerto 8000 con un solo comando: `docker compose up --build`.
+| Operación | Comando de Ejecución | Descripción |
+| :--- | :--- | :--- |
+| **Entrenamiento reproducible** | `python -m src.models.train` | Ejecuta el preprocesamiento, ajuste CV y generación de `sentix_pipeline.joblib`. |
+| **Auditoría de consistencia** | `python -m src.models.verify_artifact` | Verifica coherencia entre configuración, artefacto serializado y métricas. |
+| **Suite de pruebas automatizadas** | `python -m pytest tests/` | Ejecuta las pruebas unitarias y de integración del sistema. |
+| **Arranque automático (Windows)** | `powershell -ExecutionPolicy Bypass -File .\start.ps1` | Verifica entorno, compila frontend e inicia el servidor unificado en el puerto 8000. |
+| **Despliegue en contenedores** | `docker compose up --build` | Compila frontend en Node.js y levanta el backend Python 3.13 en puerto 8000. |
 

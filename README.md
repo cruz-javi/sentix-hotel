@@ -1,139 +1,200 @@
-# Sentix-Hotel
-### Plataforma Inteligente de Análisis de Sentimiento y Minería de Opinión en Reseñas de Hospedaje en Español
+# Sentix-Hotel & Sentix-Hotel Ops
+### Plataforma de Análisis de Sentimiento en Reseñas Hoteleras y Agente Operativo de Calidad
 
-Proyecto Integrador para la materia **Tópicos y Programación Avanzada** (Primer Parcial).
+Proyecto Integrador para **Tópicos y Programación Avanzada**, compuesto por dos etapas integradas en una arquitectura desacoplada sin frameworks agénticos externos:
 
----
-
-## 1. Documentación Oficial para la Presentación y Evaluación
-
-Entregables documentales del proyecto ubicados en `docs/presentaciones/`:
-
-* **Informe Técnico Oficial:** [`docs/presentaciones/informe_tecnico.md`](docs/presentaciones/informe_tecnico.md) (Problema, dataset, decisiones de PLN, comparativa empírica de modelos y arquitectura).
-* **Diapositivas Interactivas:** [`docs/presentaciones/diapositivas_presentacion.html`](docs/presentaciones/diapositivas_presentacion.html) (Presentación interactiva de 10 minutos con métricas y gráficos, ejecutable en cualquier navegador).
-* **Presentación PDF:** [`docs/presentaciones/Sentix-Hotel · Presentación.pdf`](docs/presentaciones/Sentix-Hotel%20%C2%B7%20Presentaci%C3%B3n.pdf) (Versión exportada para exposición).
-* **Registro de Aportes y Commits:** [`CONTRIBUCIONES.md`](CONTRIBUCIONES.md) (Trazabilidad comprobable de tareas y commits por integrante).
-* **Notebook de EDA y Experimentos:** [`notebooks/01_eda_exploratorio.ipynb`](notebooks/01_eda_exploratorio.ipynb) (Ejecutado con outputs y distribuciones visuales).
+1. **Fase 1 · Sentix-Hotel (Clasificación PLN + ML):** clasificador binario (*Positivo* / *Negativo*) en reseñas hoteleras en español mediante `TextPreprocessor` (`src/nlp/`), TF-IDF `(1, 2)` y `LogisticRegression(C=5.0)` (`95,75%` de accuracy y `0,9575` de F1-Score Macro sobre 894 reseñas de prueba).
+2. **Fase 2 · Sentix-Hotel Ops (Incremento Agéntico):** asistente operativo que reutiliza el modelo serializado `models/sentix_pipeline.joblib` como herramienta obligatoria dentro de un orquestador propio con **3 patrones agénticos** (**Router y Especialistas**, **Tool Use** y **Human in the Loop**), conectando un **Portal Huésped (QR)** con una consola de supervisión gerencial.
 
 ---
 
-## 2. Arquitectura del Sistema (5 Capas Desacopladas)
+## 1. Documentación Oficial y Entregables
 
-```text
-[ Capa 1: Datos y EDA ]
-       │  (data/raw/hotel_reviews_es.csv ──→ notebooks/01_eda_exploratorio.ipynb)
-       ▼
-[ Capa 2: Pipeline de PLN ]  ──→  Serialización Joblib  ──→  [ models/sentix_pipeline.joblib ]
-       │  (Normalizer, Tokenizer, Stopwords, Morphology)             │
-       ▼                                                             ▼
-[ Capa 3: Modelado ML ]      ──→  Auditoría y Métricas  ──→  [ models/metrics_report.json ]
-       │  (LogisticRegression + GridSearchCV)                         │
-       ▼                                                             ▼
-[ Capa 4: Backend REST ] ◄────────────────────────────────────────┘
-       │  (FastAPI: /predict, /predict-batch, /nlp-steps, /metrics, /config, /health)
-       ▼
-[ Capa 5: Frontend UI ]
-          (React 18 + Vite + Tailwind CSS: Clasificador en vivo, PLN paso a paso, Métricas y Batch)
+Los entregables documentales se encuentran organizados en [`docs/presentaciones/`](docs/presentaciones/):
+
+* **Informe Técnico del Agente IA (Markdown):** [`docs/presentaciones/informe_agente_ia.md`](docs/presentaciones/informe_agente_ia.md) (Decisiones técnicas, flujo de ejecución, justificación de patrones y matriz de pruebas reproducibles).
+* **Informe Técnico del Agente IA (PDF):** [`docs/presentaciones/informe_agente_ia.pdf`](docs/presentaciones/informe_agente_ia.pdf) (Versión maquetada para evaluación).
+* **Informe Técnico de Clasificación PLN/ML:** [`docs/presentaciones/informe_tecnico.md`](docs/presentaciones/informe_tecnico.md) (Problema, EDA, decisiones de PLN, comparativa de modelos y arquitectura del clasificador).
+* **Diapositivas Interactivas:** [`docs/presentaciones/diapositivas_presentacion.html`](docs/presentaciones/diapositivas_presentacion.html) y [`docs/presentaciones/Sentix-Hotel · Presentación.pdf`](docs/presentaciones/Sentix-Hotel%20%C2%B7%20Presentaci%C3%B3n.pdf).
+* **Registro de Aportes:** [`CONTRIBUCIONES.md`](CONTRIBUCIONES.md)
+* **Notebook de EDA y Experimentos:** [`notebooks/01_eda_exploratorio.ipynb`](notebooks/01_eda_exploratorio.ipynb)
+
+---
+
+## 2. Arquitectura del Sistema
+
+### 2.1 Núcleo PLN y Modelo de Machine Learning (Fase 1)
+
+* **Capa de Datos (`data/`):** corpus balanceado de reseñas hoteleras en español (`data/raw/hotel_reviews_es.csv`) con particiones estratificadas `80/20` (`RANDOM_STATE = 42`).
+* **Pipeline PLN (`src/nlp/`):** normalización conservando tildes y `ñ`, tokenización léxica, retención estratégica de negaciones (`no, nunca, jamás, tampoco, sin, nada, nadie, ni`) y lematización con spaCy (`es_core_news_sm`).
+* **Artefacto Serializado (`models/sentix_pipeline.joblib`):** cargado en memoria por la API FastAPI y consumido directamente tanto por los endpoints REST clásicos como por el agente operativo.
+* **Configuración Centralizada (`src/config.py`):** rangos de n-gramas, límites de entrada (`MIN_WORD_COUNT = 3`, `MAX_TEXT_LENGTH = 5000`), palabras de negación y umbral de decisión (`DEFAULT_DECISION_THRESHOLD = 0.50`).
+
+### 2.2 Incremento Agéntico · Sentix-Hotel Ops (Fase 2)
+
+Implementado íntegramente en Python + Pydantic v2 + `httpx` dentro de `src/agent/` sin frameworks de caja negra:
+
+* **Cliente LLM con Respaldo Automático (`src/agent/llm_client.py`):** primitiva `completar()` y `estructurado()` sobre HTTP OpenAI-compatible. Usa **Groq** (`openai/gpt-oss-120b`) como proveedor primario gratuito y conmuta automáticamente a **NVIDIA NIM** (`nvidia/nemotron-3.5-super-vl-120b-a12b`) ante cuotas HTTP `429` o fallos `5xx`/red.
+* **Patrón 07 · Router y Especialistas (`src/agent/router.py`):** `Enrutador` tipado (`RouteDecision`) sobre 4 rutas cerradas (`atencion_resena`, `consulta_operativa`, `aclaracion`, `fuera_de_alcance`) con umbral de confianza `DEFAULT_ROUTER_THRESHOLD = 0.60`.
+* **Patrón 01 · Tool Use (`src/agent/tools.py`):** 6 herramientas con JSON Schema estricto y permisos segregados por especialista (`REVIEW_SPECIALIST_TOOLS` vs `OPERATIONS_SPECIALIST_TOOLS`):
+  * `classify_hotel_review`: inferencia real sobre `models/sentix_pipeline.joblib` (captura errores con `is_error=True` ante fallos del servicio ML).
+  * `inspect_nlp_breakdown`: explica normalización, negaciones y lemas en casos limítrofes.
+  * `lookup_hotel_policy`: consulta protocolos y límites reales en `data/hotel_policies.json`.
+  * `create_operational_ticket`: registra tickets operativos en el área responsable (`Mantenimiento`, `Limpieza`, `Recepción`, `Alimentos`, `General`).
+  * `issue_guest_compensation`: registra o eleva compensaciones (`bono`, `reembolso`, `descuento`, `cortesia`).
+  * `get_operations_summary`: consulta en vivo Inbox QR, tickets, compensaciones, pausas y métricas reales del modelo.
+* **Patrón 09 · Human in the Loop (`src/agent/approval.py`):** `PoliticaAprobacion` determinista en Python fuera del prompt. Pausa en checkpoint durable (`CHK-*`) toda compensación mayor a `USD 15.0` (`auto_notify_limit_usd` en `data/hotel_policies.json`), todo `reembolso` o cualquier caso con rechazo gerencial previo, bloqueando en código la evasión por montos fragmentados.
+* **Orquestador y Persistencia (`src/agent/orchestrator.py`, `src/agent/store.py`):** límite de `DEFAULT_MAX_STEPS = 5` pasos por ejecución y almacenamiento local en `data/runtime/operations_store.json` y bitácora `data/runtime/audit_log.jsonl`.
+
+---
+
+## 3. Configuración y Puesta en Marcha
+
+### 3.1 Configurar Variables de Entorno para el Agente (`.env`)
+
+El repositorio incluye la plantilla [`.env.example`](.env.example). Antes de usar las funciones agénticas en vivo, crea `.env` en la raíz (este archivo permanece ignorado por Git):
+
+```powershell
+Copy-Item .env.example .env
 ```
 
-1. **Capa 1 (Datos):** Corpus de 4.468 reseñas en español balanceadas 50/50 y split estratificado 80/20 train/test con semilla fija (`random_state=42`).
-2. **Capa 2 (PLN):** Normalización (tildes, diéresis), tokenización, stop words con **retención estricta de palabras de negación** (`no`, `nunca`, `jamás`, `sin`, `tampoco`), comparativa de Stemming (NLTK) vs. Lematización (spaCy), y vectorización TF-IDF con unigramas y bigramas.
-3. **Capa 3 (Modelado):** Regresión Logística optimizada con validación cruzada ($k=5$, $F_1=96,42\%$) frente a Random Forest ($F_1=94,74\%$), exportada mediante Joblib.
-4. **Capa 4 (Backend):** API REST en FastAPI que carga el pipeline serializado sin reimplementar preprocesamiento a mano, valida con Pydantic y sirve la interfaz web.
-5. **Capa 5 (Frontend):** Aplicación web interactiva en React 18, Vite y Tailwind CSS bajo la regla 60-30-10, cero emojis y modal unificado de feedback.
+Completa tu clave gratuita en `.env`:
 
----
+```env
+LLM_API_KEY=tu_clave_de_groq
+LLM_BASE_URL=https://api.groq.com/openai/v1
+LLM_MODEL=openai/gpt-oss-120b
+LLM_FAST_MODEL=openai/gpt-oss-120b
+LLM_TIMEOUT_SECONDS=30
 
-## 3. Puesta en Marcha y Ejecución
+# Respaldo automático opcional ante HTTP 429 o caída del primario
+LLM_FALLBACK_API_KEY=tu_clave_de_nvidia_nim
+LLM_FALLBACK_BASE_URL=https://integrate.api.nvidia.com/v1
+LLM_FALLBACK_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
+```
 
-### Opción A: Arranque Rápido en Windows (Recomendado, un solo comando)
-El script automatiza la verificación del entorno virtual, dependencias, modelo de spaCy, compilación del frontend y levanta la API sirviendo la interfaz web completa:
+### 3.2 Arranque del Sistema Completo
+
+#### Opción A: Arranque Rápido en Windows (Recomendado)
+Verifica entorno virtual, dependencias, modelo de spaCy, compilación del frontend y levanta FastAPI sirviendo la aplicación web unificada:
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
-* **Aplicación Web:** [http://127.0.0.1:8000](http://127.0.0.1:8000)
-* **Documentación Swagger API:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 
-### Opción B: Arranque Manual con Entorno Virtual
-```bash
-# 1. Activar entorno virtual
-# En Windows (PowerShell):
+#### Opción B: Arranque Manual con Entorno Virtual
+
+```powershell
 .\.venv\Scripts\Activate.ps1
-# En Windows (Git Bash):
-source .venv/Scripts/activate
-
-# 2. Iniciar el servidor unificado
 python run.py
 ```
 
-### Opción C: Despliegue en Contenedores Docker (Valor Agregado)
-Para levantar la solución completa en cualquier sistema operativo sin dependencias locales:
+#### Opción C: Contenedores Docker
+
 ```bash
 docker compose up --build
 ```
 
----
-
-## 4. Auditoría, Pruebas y Reproducibilidad
-
-El proyecto cuenta con scripts reproducibles de un solo comando:
-
-```bash
-# 1. Ejecutar las 26 pruebas automatizadas de API, PLN y modelos
-python -m pytest tests/
-
-# 2. Auditar coherencia entre el artefacto serializado, config y métricas
-python -m src.models.verify_artifact
-
-# 3. Reentrenar el pipeline completo desde los datos crudos
-python -m src.models.train
-
-# 4. Ejecutar el benchmark comparativo entre modelos y técnicas de PLN
-python -m src.models.benchmark
-```
+* **Interfaz Web Completa:** [http://127.0.0.1:8000](http://127.0.0.1:8000)
+* **Documentación Swagger API:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 
 ---
 
-## 5. Endpoints de la API REST
+## 4. Interfaz Web (`frontend/`)
+
+Compilada en React + Vite + Tailwind CSS bajo paleta 60-30-10, iconografía Lucide SVG y modal unificado de feedback, con **6 vistas**:
+
+1. **Clasificador en Vivo:** inferencia individual de polaridad con umbral ajustable en tiempo real.
+2. **Pipeline PLN Paso a Paso:** visualización transparente de normalización, negaciones y lematización.
+3. **Métricas del Modelo:** exactitud, F1 Macro, matriz de confusión $2 \times 2$ y ejemplos de error.
+4. **Análisis por Lote CSV:** procesamiento masivo de reseñas.
+5. **Portal Huésped (QR):** formulario realista de habitación que envía reseñas vía `POST /api/webhooks/review` al Inbox operativo y dispara al agente.
+6. **Asistente Operativo:** consola gerencial con botones de casos reproducibles, selector de traza paso a paso, bandejas operativas (Inbox, Tickets, Compensaciones, Auditoría) y control de aprobación/ajuste/rechazo HITL.
+
+---
+
+## 5. Endpoints de la API REST (`api/main.py`)
+
+### Endpoints de Clasificación, PLN y Configuración (Fase 1)
 
 | Método | Endpoint | Descripción |
 | :--- | :--- | :--- |
-| `GET` | `/api/health` | Estado del servicio y confirmación de modelo cargado en memoria. |
+| `GET` | `/api/health` | Estado del servicio y confirmación del modelo ML cargado en memoria. |
 | `POST` | `/api/predict` | Clasificación individual de polaridad y probabilidades estimadas. |
-| `POST` | `/api/predict-batch` | Clasificación masiva por lote para procesamiento de archivos CSV. |
-| `POST` | `/api/nlp-steps` | Desglose paso a paso de las 4 fases de PLN aplicadas al texto. |
-| `GET` | `/api/metrics` | Reporte completo de métricas ($F_1$, precisión, recall, matriz $2 \times 2$ y análisis de errores). |
-| `GET` | `/api/config` | Configuración efectiva del pipeline en tiempo de ejecución (`src/config.py`). |
-| `GET` | `/docs` | Documentación interactiva Swagger UI. |
+| `POST` | `/api/predict-batch` | Clasificación masiva por lote validada elemento a elemento. |
+| `POST` | `/api/nlp-steps` | Desglose paso a paso de las fases de PLN aplicadas al texto. |
+| `GET` | `/api/metrics` | Reporte completo de métricas del modelo entrenado. |
+| `GET` | `/api/config` | Parámetros activos del pipeline (`src/config.py`). |
+| `PUT` | `/api/config/threshold` | Actualización en caliente del umbral de decisión del clasificador. |
+
+### Endpoints del Incremento Agéntico · Sentix-Hotel Ops (Fase 2)
+
+| Método | Endpoint | Descripción |
+| :--- | :--- | :--- |
+| `POST` | `/api/webhooks/review` | Recibe reseñas desde el Portal QR, registra en Inbox y ejecuta el agente. |
+| `POST` | `/api/agent/run` | Ejecuta el orquestador sobre consultas gerenciales o reseñas del Inbox. |
+| `POST` | `/api/agent/decision` | Resuelve una pausa HITL (`aprobar` con monto opcional o `rechazar`) y reanuda. |
+| `GET` | `/api/agent/operations` | Retorna Inbox, tickets, compensaciones, checkpoints, políticas y logs JSONL. |
+| `POST` | `/api/agent/reset` | Reinicia el estado operativo de demostración en `data/runtime/`. |
 
 ---
 
-## 6. Estructura del Repositorio
+## 6. Pruebas Automatizadas, Escenarios Reproducibles y Auditoría
+
+El proyecto cuenta con **35 pruebas automatizadas** en `tests/` (`tests/test_api.py`, `tests/test_models.py`, `tests/test_nlp.py` y `tests/test_agent.py`):
+
+```bash
+# 1. Ejecutar las 35 pruebas completas (26 de Fase 1 + 9 del agente IA)
+python -m pytest tests/ -v
+
+# 2. Auditar coherencia entre sentix_pipeline.joblib, src/config.py y métricas
+python -m src.models.verify_artifact
+
+# 3. Reentrenar el pipeline completo desde data/raw/hotel_reviews_es.csv
+python -m src.models.train
+
+# 4. Ejecutar benchmark comparativo de modelos y técnicas PLN
+python -m src.models.benchmark
+```
+
+En `tests/test_agent.py` se validan de forma reproducible y sin costo de API los escenarios clave: reseña positiva válida por QR usando `models/sentix_pipeline.joblib`, queja severa con pausa HITL y corrección de monto, rechazo HITL con bloqueo anti-evasión, ruta alternativa operativa sin invocar ML, entradas incompletas (`< 3` palabras y confianza `< 0.60`), rechazo limpio fuera de alcance, fallo simulado del servicio ML con captura en traza y conmutación automática ante HTTP `429`.
+
+---
+
+## 7. Estructura del Repositorio
 
 ```text
 proyecto1/
-├── api/                     # Backend REST en FastAPI y esquemas Pydantic
+├── api/                         # Backend REST en FastAPI y contratos Pydantic
 ├── data/
-│   ├── raw/                 # Dataset crudo (hotel_reviews_es.csv)
-│   └── processed/           # Particiones train/test estratificadas
+│   ├── raw/                     # Dataset crudo (hotel_reviews_es.csv)
+│   ├── processed/               # Particiones train/test estratificadas
+│   ├── hotel_policies.json      # Políticas reales y límite autónomo USD 15.0
+│   └── runtime/                 # Estado operativo en ejecución (ignorado en Git)
 ├── docs/
-│   └── presentaciones/      # Documentación y presentaciones oficiales del proyecto
+│   └── presentaciones/          # Entregables oficiales de Fase 1 y Fase 2
+│       ├── informe_agente_ia.md
+│       ├── informe_agente_ia.pdf
 │       ├── informe_tecnico.md
 │       ├── diapositivas_presentacion.html
 │       └── Sentix-Hotel · Presentación.pdf
-├── models/                  # Artefactos serializados (.joblib y métricas JSON)
-├── notebooks/               # Jupyter Notebook de EDA ejecutado con outputs
+├── frontend/                    # React 18 + Vite + Tailwind CSS
+│   └── src/components/          # Incluye GuestQrPortal.jsx y AgentWorkspace.jsx
+├── models/                      # sentix_pipeline.joblib y metrics_report.json
+├── notebooks/                   # Jupyter Notebook de EDA ejecutado
 ├── src/
-│   ├── config.py            # Configuración centralizada e hiperparámetros
-│   ├── nlp/                 # Normalización, tokenización, stopwords y pipeline
-│   └── models/              # Modelado, tuning CV, evaluación y benchmark
-├── tests/                   # 26 pruebas unitarias y de integración (Pytest)
-├── frontend/                # Interfaz de usuario en React + Vite + Tailwind CSS
-├── Dockerfile               # Contenedorización multi-etapa
-├── docker-compose.yml       # Orquestación de contenedores
-├── CONTRIBUCIONES.md        # Trazabilidad de aportes por integrante
-├── requirements.txt         # Dependencias principales del proyecto
-├── requirements.lock.txt    # Fijación exacta de dependencias transitivas
-├── start.ps1                # Script de arranque en un solo paso (Windows)
-└── README.md                # Guía general del proyecto
+│   ├── config.py                # Hiperparámetros y configuración centralizada
+│   ├── nlp/                     # Normalización, tokenización, stopwords y lemas
+│   ├── models/                  # Entrenamiento, auditoría y benchmark
+│   └── agent/                   # Orquestador, Router, Tool Use, HITL, LLM y Store
+├── tests/                       # 35 pruebas automatizadas (Pytest)
+├── .env.example                 # Plantilla pública de variables LLM
+├── CONTRIBUCIONES.md            # Trazabilidad de aportes
+├── Dockerfile                   # Empaquetado multi-etapa
+├── docker-compose.yml           # Orquestación de servicio
+├── requirements.txt             # Dependencias principales
+├── requirements.lock.txt        # Dependencias transitivas fijadas
+├── run.py                       # Lanzador de servidor unificado
+├── start.ps1                    # Arranque automatizado en Windows
+└── README.md                    # Documentación general del proyecto
 ```
