@@ -4,6 +4,8 @@
 
 param(
     [switch]$SkipFrontendBuild,
+    [switch]$RebuildFrontend,
+    [switch]$Lan,
     [int]$Port = 8000
 )
 
@@ -58,8 +60,8 @@ $distIndex = Join-Path $projectRoot 'frontend\dist\index.html'
 if ($SkipFrontendBuild -and (Test-Path $distIndex)) {
     Write-Host '[4/5] Compilacion del frontend omitida (-SkipFrontendBuild).'
 }
-elseif (Test-Path $distIndex) {
-    Write-Host '[4/5] Frontend ya compilado en frontend/dist.'
+elseif ((Test-Path $distIndex) -and (-not $RebuildFrontend)) {
+    Write-Host '[4/5] Frontend ya compilado en frontend/dist (usa -RebuildFrontend para recompilar).'
 }
 else {
     Write-Host '[4/5] Compilando frontend con Vite...'
@@ -85,5 +87,9 @@ else {
 }
 
 # 5. Servidor: FastAPI expone /api/* y la interfaz compilada en la raiz
-Write-Host "[5/5] Iniciando API en http://127.0.0.1:$Port (Ctrl+C para detener)..."
-& $venvPython -m uvicorn api.main:app --host 127.0.0.1 --port $Port --reload
+$bindHost = if ($Lan) { '0.0.0.0' } else { '127.0.0.1' }
+Write-Host "[5/5] Iniciando API en http://${bindHost}:$Port (Ctrl+C para detener)..."
+if ($Lan) {
+    Write-Host '[5/5] Modo LAN activo: dispositivos en la misma red Wi-Fi pueden conectarse por IP local.'
+}
+& $venvPython -m uvicorn api.main:app --host $bindHost --port $Port --reload

@@ -79,7 +79,14 @@ LLM_FALLBACK_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
 Verifica entorno virtual, dependencias, modelo de spaCy, compilación del frontend y levanta FastAPI sirviendo la aplicación web unificada:
 
 ```powershell
+# Arranque estándar local (127.0.0.1:8000)
 powershell -ExecutionPolicy Bypass -File .\start.ps1
+
+# Para escanear el QR desde un teléfono conectado al mismo Wi-Fi (-Lan expone 0.0.0.0:8000):
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -Lan
+
+# Para recompilar el frontend React tras editar vistas y arrancar:
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -RebuildFrontend -Lan
 ```
 
 #### Opción B: Arranque Manual con Entorno Virtual
@@ -102,14 +109,11 @@ docker compose up --build
 
 ## 4. Interfaz Web (`frontend/`)
 
-Compilada en React + Vite + Tailwind CSS bajo paleta 60-30-10, iconografía Lucide SVG y modal unificado de feedback, con **6 vistas**:
+Compilada en React + Vite + Tailwind CSS bajo paleta clara minimalista 60-30-10 en escala de 8px, iconografía Lucide SVG y modal unificado de feedback, centrada en el agente operativo:
 
-1. **Clasificador en Vivo:** inferencia individual de polaridad con umbral ajustable en tiempo real.
-2. **Pipeline PLN Paso a Paso:** visualización transparente de normalización, negaciones y lematización.
-3. **Métricas del Modelo:** exactitud, F1 Macro, matriz de confusión $2 \times 2$ y ejemplos de error.
-4. **Análisis por Lote CSV:** procesamiento masivo de reseñas.
-5. **Portal Huésped (QR):** formulario realista de habitación que envía reseñas vía `POST /api/webhooks/review` al Inbox operativo y dispara al agente.
-6. **Asistente Operativo:** consola gerencial con botones de casos reproducibles, selector de traza paso a paso, bandejas operativas (Inbox, Tickets, Compensaciones, Auditoría) y control de aprobación/ajuste/rechazo HITL.
+1. **Asistente Operativo (Vista principal):** consola gerencial con botones de casos reproducibles, sincronización en vivo de reseñas QR enviadas desde móvil, traza paso a paso, bandejas operativas (Inbox, Tickets, Bonos, Bitácora) y aprobación/ajuste/rechazo HITL.
+2. **Portal Huésped y QR:** generador de código QR SVG real e imprimible (genérico del hotel o por habitación), detector de IP Wi-Fi local y campo para URL pública de túnel (`ngrok` / Cloudflare / DevTunnel), junto con simulador directo de webhook y vista móvil aislada en `/?portal=qr`.
+3. **Laboratorio ML (Fase 1 · Vista secundaria):** agrupa las herramientas base del clasificador (*Clasificador en Vivo*, *Pipeline PLN*, *Métricas del Modelo* y *Lote CSV*).
 
 ---
 
@@ -120,6 +124,7 @@ Compilada en React + Vite + Tailwind CSS bajo paleta 60-30-10, iconografía Luci
 | Método | Endpoint | Descripción |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Estado del servicio y confirmación del modelo ML cargado en memoria. |
+| `GET` | `/api/network-info` | Detecta direcciones IPv4 LAN activas y puerto para generar códigos QR en Wi-Fi. |
 | `POST` | `/api/predict` | Clasificación individual de polaridad y probabilidades estimadas. |
 | `POST` | `/api/predict-batch` | Clasificación masiva por lote validada elemento a elemento. |
 | `POST` | `/api/nlp-steps` | Desglose paso a paso de las fases de PLN aplicadas al texto. |

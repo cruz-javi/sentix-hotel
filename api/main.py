@@ -5,11 +5,12 @@ No reimplementa preprocesamiento a mano; delega en el artefacto exportado.
 """
 
 import json
+import socket
 from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Dict, Any
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 import joblib
 import uvicorn
@@ -109,6 +110,43 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _detect_lan_ipv4_addresses() -> list[str]:
+    """Detecta direcciones IPv4 de red local para facilitar acceso móvil vía QR en Wi-Fi."""
+    candidates: list[str] = []
+    # Se usa connect UDP sin enviar tráfico real para identificar la interfaz de salida activa.
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe_socket:
+            probe_socket.connect(("8.8.8.8", 80))
+            primary_ip = probe_socket.getsockname()[0]
+            if primary_ip and not primary_ip.startswith(("127.", "169.254.")):
+                candidates.append(primary_ip)
+    except OSError:
+        pass
+
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            addr = info[4][0]
+            if addr and not addr.startswith(("127.", "169.254.")) and addr not in candidates:
+                candidates.append(addr)
+    except OSError:
+        pass
+
+    return candidates
+
+
+@app.get("/api/network-info", tags=["Monitoreo"])
+async def get_network_info(request: Request):
+    """Retorna la URL LAN recomendada para generar códigos QR escaneables en red local."""
+    active_port = request.url.port or 8000
+    lan_ips = _detect_lan_ipv4_addresses()
+    recommended_lan_url = f"http://{lan_ips[0]}:{active_port}" if lan_ips else None
+    return {
+        "port": active_port,
+        "local_ips": lan_ips,
+        "recommended_lan_url": recommended_lan_url,
+    }
 
 
 @app.get("/api/health", response_model=HealthResponse, tags=["Monitoreo"])

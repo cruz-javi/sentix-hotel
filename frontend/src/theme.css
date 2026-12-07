@@ -1,0 +1,208 @@
+/* ==========================================================================
+   Configuración Centralizada de Paleta (60-30-10) y Animaciones · Sentix-Hotel Ops
+   Edita este único archivo para ajustar tonos, contrastes o agregar temas.
+   Valores en canales RGB ("R G B") para soportar opacidad nativa en Tailwind.
+   ========================================================================== */
+
+:root,
+[data-theme='botanical'] {
+  /* 60% Fondo dominante cálido neutro */
+  --sx-canvas: 243 241 236;        /* #F3F1EC Marfil piedra */
+  --sx-subtle: 232 228 219;        /* #E8E4DB Arena suave para pozos/subtabs */
+
+  /* 30% Superficies estructurales y bordes nítidos (WCAG >= 3:1 bordes y >= 7:1 texto) */
+  --sx-surface: 255 255 255;       /* #FFFFFF Blanco limpio */
+  --sx-hairline: 208 201 190;      /* #D0C9BE Borde definido con mayor contraste */
+  --sx-border-strong: 168 160 147; /* #A8A093 Borde activo / hover */
+  --sx-ink: 17 24 39;              /* #111827 Tinta principal (~15.5:1 sobre blanco) */
+  --sx-ink-muted: 63 63 70;        /* #3F3F46 Tinta secundaria (~9.5:1 sobre blanco) */
+  --sx-ink-faint: 82 82 91;        /* #52525B Metadatos/placeholders (~6.8:1 WCAG AA) */
+
+  /* 10% Acento funcional principal (Verde Botánico Pizarra — contraste 11.2:1 con blanco) */
+  --sx-brand: 22 66 60;            /* #16423C */
+  --sx-brand-hover: 15 50 45;      /* #0F322D */
+  --sx-brand-ink: 255 255 255;     /* #FFFFFF */
+  --sx-brand-tint: 230 240 237;    /* #E6F0ED */
+  --sx-brand-border: 156 196 186;  /* #9CC4BA */
+
+  /* Estados semánticos sobrios (sin saturación neón) */
+  --sx-ok-bg: 236 253 245;
+  --sx-ok-border: 167 243 208;
+  --sx-ok-text: 20 83 45;
+
+  --sx-warn-bg: 255 251 235;
+  --sx-warn-border: 252 211 77;
+  --sx-warn-text: 120 53 15;
+
+  --sx-err-bg: 254 242 242;
+  --sx-err-border: 252 165 165;
+  --sx-err-text: 127 29 29;
+
+  --sx-info-bg: 239 246 255;
+  --sx-info-border: 147 197 253;
+  --sx-info-text: 30 58 138;
+}
+
+[data-theme='coastal'] {
+  /* Paleta alternativa: Azul Marino Ejecutivo + Gris Frío Mineral */
+  --sx-canvas: 241 244 248;        /* #F1F4F8 */
+  --sx-subtle: 226 232 240;        /* #E2E8F0 */
+  --sx-surface: 255 255 255;
+  --sx-hairline: 196 205 218;      /* #C4CDDA */
+  --sx-border-strong: 148 163 184;
+  --sx-ink: 15 23 42;              /* #0F172A */
+  --sx-ink-muted: 51 65 85;        /* #334155 */
+  --sx-ink-faint: 71 85 105;       /* #475569 */
+  --sx-brand: 27 54 93;            /* #1B365D Azul Marino (11.4:1 con blanco) */
+  --sx-brand-hover: 19 40 70;      /* #132846 */
+  --sx-brand-ink: 255 255 255;
+  --sx-brand-tint: 232 238 247;    /* #E8EEF7 */
+  --sx-brand-border: 164 184 214;
+}
+
+[data-theme='charcoal'] {
+  /* Paleta alternativa: Editorial Grafito Alto Contraste */
+  --sx-canvas: 244 244 245;        /* #F4F4F5 */
+  --sx-subtle: 228 228 231;        /* #E4E4E7 */
+  --sx-surface: 255 255 255;
+  --sx-hairline: 200 200 207;      /* #C8C8CF */
+  --sx-border-strong: 145 145 155;
+  --sx-ink: 9 9 11;                /* #09090B */
+  --sx-ink-muted: 63 63 70;        /* #3F3F46 */
+  --sx-ink-faint: 82 82 91;        /* #52525B */
+  --sx-brand: 24 24 27;            /* #18181B Negro Grafito (17.7:1 con blanco) */
+  --sx-brand-hover: 39 39 42;      /* #27272A */
+  --sx-brand-ink: 255 255 255;
+  --sx-brand-tint: 236 236 239;    /* #ECECEF */
+  --sx-brand-border: 161 161 170;
+}
+
+/* Componentes base garantizados con variables CSS directas */
+.sx-surface-card {
+  background-color: rgb(var(--sx-surface));
+  border: 1px solid rgb(var(--sx-hairline));
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sx-surface-card-hover:hover {
+  border-color: rgb(var(--sx-border-strong));
+  box-shadow: 0 4px 14px rgba(17, 24, 39, 0.06);
+}
+
+.sx-btn-primary {
+  background-color: rgb(var(--sx-brand));
+  color: rgb(var(--sx-brand-ink));
+  border: 1px solid rgb(var(--sx-brand));
+  transition: background-color 150ms ease, transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms ease;
+}
+
+.sx-btn-primary:hover:not(:disabled) {
+  background-color: rgb(var(--sx-brand-hover));
+  border-color: rgb(var(--sx-brand-hover));
+  box-shadow: 0 2px 8px rgba(17, 24, 39, 0.14);
+}
+
+.sx-btn-primary:active:not(:disabled),
+.sx-press:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.sx-btn-secondary {
+  background-color: rgb(var(--sx-canvas));
+  color: rgb(var(--sx-ink));
+  border: 1px solid rgb(var(--sx-hairline));
+  transition: background-color 150ms ease, border-color 150ms ease,
+    transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sx-btn-secondary:hover:not(:disabled) {
+  background-color: rgb(var(--sx-subtle));
+  border-color: rgb(var(--sx-border-strong));
+}
+
+.sx-input-field {
+  background-color: rgb(var(--sx-surface));
+  color: rgb(var(--sx-ink));
+  border: 1px solid rgb(var(--sx-hairline));
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sx-input-field::placeholder {
+  color: rgb(var(--sx-ink-faint));
+}
+
+.sx-input-field:focus-visible {
+  outline: none;
+  border-color: rgb(var(--sx-brand));
+  box-shadow: 0 0 0 3px rgb(var(--sx-brand) / 0.16);
+}
+
+/* Microanimaciones fluidas y útiles para continuidad y respuesta */
+@keyframes sxFadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sxScaleReveal {
+  from {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes sxLiveBreathe {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.88);
+  }
+}
+
+.sx-view-enter {
+  animation: sxFadeSlideIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sx-stagger-item {
+  animation: sxFadeSlideIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--sx-delay, 0ms);
+}
+
+.sx-qr-reveal {
+  animation: sxScaleReveal 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sx-live-dot {
+  animation: sxLiveBreathe 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sx-view-enter,
+  .sx-stagger-item,
+  .sx-qr-reveal,
+  .sx-live-dot {
+    animation: none !important;
+  }
+  .sx-surface-card,
+  .sx-btn-primary,
+  .sx-btn-secondary,
+  .sx-input-field {
+    transition-duration: 0.01ms !important;
+  }
+}

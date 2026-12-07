@@ -2,16 +2,16 @@ import React, { useState } from 'react';
 import { Upload, FileText, CheckCircle2, AlertTriangle, Download, Loader2, Sparkles, Filter } from 'lucide-react';
 
 const SAMPLE_BATCH = [
-  "El hotel es maravilloso, las habitaciones tienen vista al mar y el servicio es de primera.",
-  "Pésima experiencia, la habitación estaba sucia, no había agua caliente y el trato fue grosero.",
-  "La comida del restaurante buffet estaba deliciosa, mucha variedad y los camareros muy amables.",
-  "No me gustó para nada, aire acondicionado descompuesto, mucho ruido y no nos dieron solución.",
-  "Excelente ubicación cerca de la playa, piscina limpia y camas muy cómodas.",
-  "El wifi nunca funcionó, el baño tenía olor desagradable y el check-in demoró más de una hora.",
-  "Desayuno espectacular, personal atento y las instalaciones impecables. Volveremos sin dudarlo.",
-  "No lo recomiendo, cobran por todo y la atención al cliente deja muchísimo que desear.",
-  "Instalaciones modernas, gimnasio bien equipado y un ambiente muy tranquilo para descansar.",
-  "La habitación no coincidía con las fotos, sábanas manchadas y no hubo disculpas del encargado."
+  'El hotel es maravilloso, las habitaciones tienen vista al mar y el servicio es de primera.',
+  'Pésima experiencia, la habitación estaba sucia, no había agua caliente y el trato fue grosero.',
+  'La comida del restaurante buffet estaba deliciosa, mucha variedad y los camareros muy amables.',
+  'No me gustó para nada, aire acondicionado descompuesto, mucho ruido y no nos dieron solución.',
+  'Excelente ubicación cerca de la playa, piscina limpia y camas muy cómodas.',
+  'El wifi nunca funcionó, el baño tenía olor desagradable y el check-in demoró más de una hora.',
+  'Desayuno espectacular, personal atento y las instalaciones impecables. Volveremos sin dudarlo.',
+  'No lo recomiendo, cobran por todo y la atención al cliente deja muchísimo que desear.',
+  'Instalaciones modernas, gimnasio bien equipado y un ambiente muy tranquilo para descansar.',
+  'La habitación no coincidía con las fotos, sábanas manchadas y no hubo disculpas del encargado.',
 ];
 
 export default function BatchAnalysis({ onShowFeedback }) {
@@ -33,13 +33,11 @@ export default function BatchAnalysis({ onShowFeedback }) {
           .map((line) => line.replace(/^"|"$/g, '').trim())
           .filter((line) => line.length > 5 && !line.toLowerCase().startsWith('review') && !line.toLowerCase().startsWith('texto'));
         setInputText(lines.join('\n'));
-        if (onShowFeedback) {
-          onShowFeedback({
-            type: 'info',
-            title: 'Archivo Cargado',
-            message: `Se han extraído ${lines.length} reseñas válidas del archivo seleccionado.`,
-          });
-        }
+        onShowFeedback?.({
+          type: 'info',
+          title: 'Archivo Cargado',
+          message: `Se extrajeron ${lines.length} reseñas válidas del archivo.`,
+        });
       }
     };
     reader.readAsText(file);
@@ -56,24 +54,20 @@ export default function BatchAnalysis({ onShowFeedback }) {
       .filter((l) => l.length > 3);
 
     if (lines.length === 0) {
-      if (onShowFeedback) {
-        onShowFeedback({
-          type: 'warning',
-          title: 'Texto Insuficiente',
-          message: 'Por favor ingresa al menos una reseña (mínimo una línea con más de 3 caracteres).',
-        });
-      }
+      onShowFeedback?.({
+        type: 'warning',
+        title: 'Texto Insuficiente',
+        message: 'Ingresa al menos una reseña por línea antes de ejecutar el análisis.',
+      });
       return;
     }
 
     if (lines.length > 500) {
-      if (onShowFeedback) {
-        onShowFeedback({
-          type: 'warning',
-          title: 'Límite Excedido',
-          message: 'El procesador en lote admite hasta 500 reseñas por ejecución en esta versión.',
-        });
-      }
+      onShowFeedback?.({
+        type: 'warning',
+        title: 'Límite Excedido',
+        message: 'El procesador en lote admite hasta 500 reseñas por ejecución.',
+      });
       return;
     }
 
@@ -92,21 +86,17 @@ export default function BatchAnalysis({ onShowFeedback }) {
 
       const data = await res.json();
       setBatchResult(data);
-      if (onShowFeedback) {
-        onShowFeedback({
-          type: 'success',
-          title: 'Procesamiento Exitoso',
-          message: `Se han clasificado ${data.total_reviews} reseñas (${data.positive_count} positivas, ${data.negative_count} negativas).`,
-        });
-      }
+      onShowFeedback?.({
+        type: 'success',
+        title: 'Procesamiento Exitoso',
+        message: `Se clasificaron ${data.total_reviews} reseñas (${data.positive_count} positivas, ${data.negative_count} negativas).`,
+      });
     } catch (err) {
-      if (onShowFeedback) {
-        onShowFeedback({
-          type: 'error',
-          title: 'Error de Inferencia por Lote',
-          message: err.message || 'No se pudo comunicar con el servidor para la predicción en lote.',
-        });
-      }
+      onShowFeedback?.({
+        type: 'error',
+        title: 'Error de Inferencia por Lote',
+        message: err.message || 'No se pudo comunicar con el servidor para la predicción en lote.',
+      });
     } finally {
       setLoading(false);
     }
@@ -130,14 +120,7 @@ export default function BatchAnalysis({ onShowFeedback }) {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-
-    if (onShowFeedback) {
-      onShowFeedback({
-        type: 'info',
-        title: 'Descarga Iniciada',
-        message: 'El archivo CSV estructurado con las predicciones ha sido generado y descargado.',
-      });
-    }
+    URL.revokeObjectURL(url);
   };
 
   const filteredResults = batchResult
@@ -150,16 +133,15 @@ export default function BatchAnalysis({ onShowFeedback }) {
 
   return (
     <div className="space-y-6">
-      {/* Carga y controles */}
-      <div className="bg-slate-900 border border-slate-800 p-6 sm:p-8 rounded-2xl space-y-4 shadow-xl">
-        <div className="flex items-center justify-between flex-wrap gap-3 border-b border-slate-800 pb-4">
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 flex items-center justify-center">
+      <div className="sx-surface-card p-6 rounded-xl space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-3 border-b border-hairline pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-brand-tint text-brand border border-brand-border flex items-center justify-center">
               <Upload className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">Clasificación Masiva por Lote</h2>
-              <p className="text-xs text-slate-400">
+              <h2 className="text-base font-semibold text-ink">Clasificación Masiva por Lote</h2>
+              <p className="text-xs text-ink-muted">
                 Procesamiento vectorial por lotes mediante archivo CSV o pegado multilínea
               </p>
             </div>
@@ -167,10 +149,10 @@ export default function BatchAnalysis({ onShowFeedback }) {
           <button
             type="button"
             onClick={handleLoadSamples}
-            className="text-xs px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition flex items-center gap-1.5"
+            className="h-8 text-xs px-3 rounded-lg bg-canvas hover:bg-subtle text-ink border border-hairline transition-colors flex items-center gap-1.5"
           >
-            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Cargar 10 Muestras de Prueba</span>
+            <Sparkles className="w-3.5 h-3.5 text-brand" />
+            <span>Cargar 10 Muestras</span>
           </button>
         </div>
 
@@ -179,27 +161,22 @@ export default function BatchAnalysis({ onShowFeedback }) {
             rows={5}
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
-            placeholder="Ingrese una reseña por línea...&#10;Excelente servicio y atención de primera.&#10;La habitación no estaba limpia y la comida fría."
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition leading-relaxed"
+            placeholder="Ingrese una reseña por línea..."
+            className="w-full sx-input-field rounded-lg p-3 text-xs font-mono leading-relaxed"
           />
 
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-            <label className="cursor-pointer text-xs px-3.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700 transition flex items-center gap-2">
-              <FileText className="w-3.5 h-3.5 text-indigo-400" />
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+            <label className="cursor-pointer h-10 text-xs px-4 rounded-lg sx-btn-secondary flex items-center gap-2">
+              <FileText className="w-3.5 h-3.5 text-brand" />
               <span>Importar Archivo (.csv, .txt)</span>
-              <input
-                type="file"
-                accept=".csv,.txt"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
+              <input type="file" accept=".csv,.txt" onChange={handleFileUpload} className="hidden" />
             </label>
 
             <button
               type="button"
               onClick={handleRunBatch}
               disabled={loading}
-              className="w-full sm:w-auto px-6 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs rounded-xl shadow-lg shadow-indigo-600/20 transition flex items-center justify-center gap-2 disabled:opacity-50"
+              className="h-10 w-full sm:w-auto px-5 sx-btn-primary font-medium text-xs rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {loading ? (
                 <>
@@ -214,136 +191,103 @@ export default function BatchAnalysis({ onShowFeedback }) {
         </div>
       </div>
 
-      {/* Resultados de predicción por lote */}
       {batchResult && (
-        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-5 shadow-xl">
+        <div className="bg-surface border border-hairline p-6 rounded-xl space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
-                Distribución del Lote Procesado
-              </h3>
-              <p className="text-xs text-slate-400">
-                Total evaluado: <strong className="text-slate-100 font-mono">{batchResult.total_reviews}</strong> registros
+              <h3 className="text-sm font-semibold text-ink">Distribución del Lote Procesado</h3>
+              <p className="text-xs text-ink-muted">
+                Total evaluado: <strong className="text-ink font-mono">{batchResult.total_reviews}</strong> registros
               </p>
             </div>
             <button
               type="button"
               onClick={handleDownloadCsv}
-              className="text-xs px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5"
+              className="h-9 text-xs px-3 rounded-lg bg-canvas hover:bg-subtle text-ink border border-hairline transition-colors flex items-center gap-1.5"
             >
-              <Download className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Exportar Predicciones a CSV</span>
+              <Download className="w-3.5 h-3.5 text-brand" />
+              <span>Exportar CSV</span>
             </button>
           </div>
 
-          {/* Métricas del lote */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-4 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] flex items-center justify-between">
               <div>
-                <span className="text-[11px] text-slate-400 uppercase font-semibold">Reseñas Favorables</span>
-                <p className="text-xl font-bold text-emerald-400 font-mono">{batchResult.positive_count}</p>
+                <span className="text-xs text-[#166534] font-medium">Favorables</span>
+                <p className="text-xl font-semibold text-[#166534] font-mono tabular-nums">{batchResult.positive_count}</p>
               </div>
-              <span className="text-sm font-bold text-emerald-400 font-mono">
+              <span className="text-sm font-semibold text-[#166534] font-mono tabular-nums">
                 {(batchResult.positive_ratio * 100).toFixed(1)}%
               </span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between">
+            <div className="p-4 rounded-lg bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-between">
               <div>
-                <span className="text-[11px] text-slate-400 uppercase font-semibold">Reseñas Desfavorables</span>
-                <p className="text-xl font-bold text-rose-400 font-mono">{batchResult.negative_count}</p>
+                <span className="text-xs text-[#991B1B] font-medium">Desfavorables</span>
+                <p className="text-xl font-semibold text-[#991B1B] font-mono tabular-nums">{batchResult.negative_count}</p>
               </div>
-              <span className="text-sm font-bold text-rose-400 font-mono">
+              <span className="text-sm font-semibold text-[#991B1B] font-mono tabular-nums">
                 {(batchResult.negative_ratio * 100).toFixed(1)}%
               </span>
             </div>
           </div>
 
-          {/* Barra de proporción */}
-          <div className="w-full bg-slate-950 h-2.5 rounded-full overflow-hidden flex border border-slate-800">
-            <div
-              className="bg-emerald-500 h-full transition-all duration-500"
-              style={{ width: `${batchResult.positive_ratio * 100}%` }}
-            />
-            <div
-              className="bg-rose-500 h-full transition-all duration-500"
-              style={{ width: `${batchResult.negative_ratio * 100}%` }}
-            />
-          </div>
-
-          {/* Filtros */}
-          <div className="flex items-center space-x-2 pt-1 text-xs">
-            <span className="text-slate-400 flex items-center gap-1">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-ink-muted flex items-center gap-1">
               <Filter className="w-3 h-3" /> Filtrar:
             </span>
-            <button
-              type="button"
-              onClick={() => setFilter('all')}
-              className={`px-2.5 py-1 rounded-lg transition ${
-                filter === 'all'
-                  ? 'bg-indigo-600 text-white font-medium'
-                  : 'bg-slate-800 text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Todas ({batchResult.results.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter('positive')}
-              className={`px-2.5 py-1 rounded-lg transition ${
-                filter === 'positive'
-                  ? 'bg-slate-700 text-emerald-300 font-medium'
-                  : 'bg-slate-800 text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Positivas ({batchResult.positive_count})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter('negative')}
-              className={`px-2.5 py-1 rounded-lg transition ${
-                filter === 'negative'
-                  ? 'bg-slate-700 text-rose-300 font-medium'
-                  : 'bg-slate-800 text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Negativas ({batchResult.negative_count})
-            </button>
+            {[
+              { id: 'all', label: `Todas (${batchResult.results.length})` },
+              { id: 'positive', label: `Positivas (${batchResult.positive_count})` },
+              { id: 'negative', label: `Negativas (${batchResult.negative_count})` },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setFilter(item.id)}
+                className={`h-8 px-3 rounded-lg border transition-colors ${
+                  filter === item.id
+                    ? 'bg-brand-tint border-brand text-brand font-medium'
+                    : 'bg-canvas border-hairline text-ink-muted hover:text-ink'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
 
-          {/* Tabla */}
-          <div className="overflow-x-auto max-h-80 rounded-xl border border-slate-800">
+          <div className="overflow-x-auto max-h-80 rounded-lg border border-hairline">
             <table className="w-full text-xs text-left">
-              <thead className="text-[11px] text-slate-400 uppercase bg-slate-950/90 border-b border-slate-800 sticky top-0">
+              <thead className="text-[11px] text-ink-muted uppercase bg-subtle border-b border-hairline sticky top-0">
                 <tr>
                   <th className="py-2 px-3">#</th>
-                  <th className="py-2 px-3">Texto Extraído</th>
+                  <th className="py-2 px-3">Texto</th>
                   <th className="py-2 px-3">Predicción</th>
                   <th className="py-2 px-3 text-right">Confianza</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 bg-slate-950/40">
+              <tbody className="divide-y divide-hairline bg-surface">
                 {filteredResults.map((item) => (
-                  <tr key={item.index} className="hover:bg-slate-900/60 transition">
-                    <td className="py-2 px-3 font-mono text-slate-500">{item.index}</td>
-                    <td className="py-2 px-3 text-slate-300 max-w-md truncate">{item.text}</td>
+                  <tr key={item.index} className="hover:bg-canvas transition-colors">
+                    <td className="py-2 px-3 font-mono text-ink-faint">{item.index}</td>
+                    <td className="py-2 px-3 text-ink max-w-md truncate">{item.text}</td>
                     <td className="py-2 px-3">
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium ${
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium ${
                           item.sentiment_class === 1
-                            ? 'bg-emerald-950/40 text-emerald-300 border border-emerald-800/80'
-                            : 'bg-rose-950/40 text-rose-300 border border-rose-800/80'
+                            ? 'bg-[#F0FDF4] text-[#166534] border-[#BBF7D0]'
+                            : 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
                         }`}
                       >
                         {item.sentiment_class === 1 ? (
-                          <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                          <CheckCircle2 className="w-3 h-3" />
                         ) : (
-                          <AlertTriangle className="w-3 h-3 text-rose-400" />
+                          <AlertTriangle className="w-3 h-3" />
                         )}
                         {item.sentiment_label}
                       </span>
                     </td>
-                    <td className="py-2 px-3 text-right font-mono text-slate-300">
+                    <td className="py-2 px-3 text-right font-mono text-ink tabular-nums">
                       {(item.confidence * 100).toFixed(1)}%
                     </td>
                   </tr>

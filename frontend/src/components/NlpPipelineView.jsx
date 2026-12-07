@@ -1,27 +1,26 @@
 import React from 'react';
 import { Layers, ArrowDown, CheckCircle2, ShieldCheck, Cpu, Filter, Type } from 'lucide-react';
 
-// Valores de respaldo: la lista efectiva proviene de /api/config (src/config.py)
 const DEFAULT_NEGATION_WORDS = ['no', 'nunca', 'jamas', 'tampoco', 'sin', 'nada', 'nadie'];
 
 export default function NlpPipelineView({ nlpSteps, loading, config }) {
   if (loading) {
     return (
-      <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl text-center py-16 space-y-3">
-        <Cpu className="w-8 h-8 animate-spin text-indigo-400 mx-auto" />
-        <h3 className="text-sm font-semibold text-slate-200">Procesando fases del pipeline de PLN</h3>
-        <p className="text-xs text-slate-400">Normalizando, tokenizando y aplicando transformaciones morfológicas.</p>
+      <div className="bg-surface border border-hairline p-8 rounded-xl text-center py-12 space-y-2">
+        <Cpu className="w-7 h-7 animate-spin text-brand mx-auto" />
+        <h3 className="text-sm font-semibold text-ink">Procesando fases del pipeline de PLN</h3>
+        <p className="text-xs text-ink-muted">Normalizando, tokenizando y aplicando transformaciones morfológicas.</p>
       </div>
     );
   }
 
   if (!nlpSteps) {
     return (
-      <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl text-center py-16 text-slate-500 space-y-3">
-        <Layers className="w-10 h-10 opacity-30 mx-auto text-slate-400" />
-        <h3 className="text-sm font-semibold text-slate-300">Sin datos de PLN disponibles</h3>
-        <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-          Ingresa una reseña y presiona "Analizar Sentimiento" para visualizar el desglose técnico en cada fase del preprocesamiento.
+      <div className="bg-surface border border-hairline p-8 rounded-xl text-center py-12 space-y-2">
+        <Layers className="w-8 h-8 opacity-40 mx-auto text-ink-faint" />
+        <h3 className="text-sm font-semibold text-ink">Sin datos de PLN disponibles</h3>
+        <p className="text-xs text-ink-muted max-w-sm mx-auto leading-relaxed">
+          Analiza una reseña en el Clasificador en Vivo para visualizar cada fase del preprocesamiento.
         </p>
       </div>
     );
@@ -36,66 +35,62 @@ export default function NlpPipelineView({ nlpSteps, loading, config }) {
   const ngramLabel = `${ngramRange[0]}-gramas${ngramRange[1] > 1 ? ` + ${ngramRange[1]}-gramas` : ''}`;
 
   return (
-    <div className="bg-slate-900 border border-slate-800 p-6 sm:p-8 rounded-2xl shadow-xl space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-800 pb-4">
-        <div className="flex items-center space-x-3">
-          <div className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 flex items-center justify-center">
+    <div className="sx-surface-card p-6 rounded-xl space-y-4">
+      <div className="flex items-center justify-between flex-wrap gap-2 border-b border-hairline pb-4">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-brand-tint text-brand border border-brand-border flex items-center justify-center">
             <Layers className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-white">Pipeline de Procesamiento de Lenguaje Natural</h2>
-            <p className="text-xs text-slate-400">
+            <h2 className="text-base font-semibold text-ink">Pipeline de Procesamiento de Lenguaje Natural</h2>
+            <p className="text-xs text-ink-muted">
               Desglose secuencial del texto previo a la vectorización numérica
             </p>
           </div>
         </div>
-        <span className="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-mono">
+        <span className="text-xs px-3 py-1 rounded-md bg-subtle text-ink border border-hairline font-mono">
           Morfología: {nlpSteps.active_morphology}
         </span>
       </div>
+
       <div className="space-y-4">
-        {/* Etapa 1: Normalización */}
-        <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+        <div className="p-4 rounded-lg bg-canvas border border-hairline space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5 uppercase tracking-wider">
-              <Type className="w-3.5 h-3.5 text-indigo-400" /> Fase 1: Normalización de Caracteres
+            <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
+              <Type className="w-3.5 h-3.5 text-brand" /> Fase 1: Normalización de Caracteres
             </span>
-            <span className="text-[11px] text-slate-400">Conversión a minúsculas y eliminación de ruido</span>
+            <span className="text-xs text-ink-faint">Minúsculas y limpieza de ruido</span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="p-3 rounded-lg bg-slate-900 border border-slate-800">
-              <span className="text-[10px] text-slate-400 block mb-1 uppercase font-semibold">Texto Original</span>
-              <p className="text-slate-300 break-words">{nlpSteps.original_text}</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="p-3 rounded-lg bg-surface border border-hairline">
+              <span className="text-[11px] text-ink-muted block mb-1 font-medium">Texto Original</span>
+              <p className="text-ink break-words">{nlpSteps.original_text}</p>
             </div>
-            <div className="p-3 rounded-lg bg-slate-900 border border-slate-800">
-              <span className="text-[10px] text-indigo-400 block mb-1 uppercase font-semibold">Texto Normalizado</span>
-              <p className="text-slate-200 break-words">{nlpSteps.normalized_text}</p>
+            <div className="p-3 rounded-lg bg-surface border border-hairline">
+              <span className="text-[11px] text-brand block mb-1 font-medium">Texto Normalizado</span>
+              <p className="text-ink break-words">{nlpSteps.normalized_text}</p>
             </div>
           </div>
         </div>
 
-        <div className="flex justify-center -my-2">
-          <ArrowDown className="w-3.5 h-3.5 text-slate-600" />
+        <div className="flex justify-center">
+          <ArrowDown className="w-3.5 h-3.5 text-ink-faint" />
         </div>
 
-        {/* Etapa 2: Tokenización */}
-        <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+        <div className="p-4 rounded-lg bg-canvas border border-hairline space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5 uppercase tracking-wider">
-              <Cpu className="w-3.5 h-3.5 text-indigo-400" /> Fase 2: Tokenización Léxica
+            <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
+              <Cpu className="w-3.5 h-3.5 text-brand" /> Fase 2: Tokenización Léxica
             </span>
-            <span className="text-xs text-slate-400">
-              Tokens generados: <strong className="text-slate-200 font-mono">{nlpSteps.tokens.length}</strong>
+            <span className="text-xs text-ink-muted">
+              Tokens: <strong className="text-ink font-mono tabular-nums">{nlpSteps.tokens.length}</strong>
             </span>
           </div>
-          <p className="text-xs text-slate-400">
-            Segmentación en unidades léxicas independientes:
-          </p>
-          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-3 rounded-lg bg-slate-900 border border-slate-800">
+          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-3 rounded-lg bg-surface border border-hairline">
             {nlpSteps.tokens.map((token, idx) => (
               <span
                 key={idx}
-                className="text-xs font-mono px-2 py-0.5 rounded bg-slate-800/80 text-slate-300 border border-slate-700/80"
+                className="text-xs font-mono px-2 py-0.5 rounded bg-subtle text-ink border border-hairline"
               >
                 {token}
               </span>
@@ -103,38 +98,36 @@ export default function NlpPipelineView({ nlpSteps, loading, config }) {
           </div>
         </div>
 
-        <div className="flex justify-center -my-2">
-          <ArrowDown className="w-3.5 h-3.5 text-slate-600" />
+        <div className="flex justify-center">
+          <ArrowDown className="w-3.5 h-3.5 text-ink-faint" />
         </div>
 
-        {/* Etapa 3: Filtrado de Stop Words */}
-        <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+        <div className="p-4 rounded-lg bg-canvas border border-hairline space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5 uppercase tracking-wider">
-              <Filter className="w-3.5 h-3.5 text-indigo-400" /> Fase 3: Filtrado de Palabras Vacías
+            <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
+              <Filter className="w-3.5 h-3.5 text-brand" /> Fase 3: Stop Words y Negaciones
             </span>
-            <span className="text-xs text-slate-400">
-              Tokens filtrados: <strong className="text-slate-200 font-mono">{nlpSteps.tokens_no_stopwords.length}</strong>
+            <span className="text-xs text-ink-muted">
+              Filtrados: <strong className="text-ink font-mono tabular-nums">{nlpSteps.tokens_no_stopwords.length}</strong>
             </span>
           </div>
-          <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300 flex items-start gap-2">
-            <ShieldCheck className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+          <div className="p-3 rounded-lg bg-surface border border-hairline text-xs text-ink-muted flex items-start gap-2">
+            <ShieldCheck className="w-4 h-4 text-[#92400E] flex-shrink-0 mt-0.5" />
             <p>
-              <strong>Criterio de Dominio:</strong> Se eliminaron palabras funcionales no discriminantes, reteniendo estrictamente los términos de polaridad negativa (etiquetados abajo) para preservar la semántica del juicio del huésped.
+              Se eliminan palabras funcionales vacías reteniendo términos de negación crítica para preservar la polaridad real.
             </p>
           </div>
-          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-3 rounded-lg bg-slate-900 border border-slate-800">
+          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-3 rounded-lg bg-surface border border-hairline">
             {nlpSteps.tokens_no_stopwords.map((token, idx) => {
               const isNegation = negationWords.has(token.toLowerCase());
               return (
                 <span
                   key={idx}
-                  className={`text-xs font-mono px-2 py-0.5 rounded border transition ${
+                  className={`text-xs font-mono px-2 py-0.5 rounded border ${
                     isNegation
-                      ? 'bg-amber-950/40 text-amber-300 border-amber-700/80 font-semibold'
-                      : 'bg-slate-800/80 text-slate-300 border-slate-700/80'
+                      ? 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A] font-semibold'
+                      : 'bg-subtle text-ink border-hairline'
                   }`}
-                  title={isNegation ? 'Término de negación preservado' : 'Token analizado'}
                 >
                   {isNegation ? `[NEG] ${token}` : token}
                 </span>
@@ -143,42 +136,30 @@ export default function NlpPipelineView({ nlpSteps, loading, config }) {
           </div>
         </div>
 
-        <div className="flex justify-center -my-2">
-          <ArrowDown className="w-3.5 h-3.5 text-slate-600" />
+        <div className="flex justify-center">
+          <ArrowDown className="w-3.5 h-3.5 text-ink-faint" />
         </div>
 
-        {/* Etapa 4: Morfología y Representación TF-IDF */}
-        <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+        <div className="p-4 rounded-lg bg-canvas border border-hairline space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5 uppercase tracking-wider">
-              <CheckCircle2 className="w-3.5 h-3.5 text-indigo-400" /> Fase 4: Reducción Morfológica y Texto Vectorizable
+            <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-brand" /> Fase 4: Morfología y TF-IDF ({ngramLabel})
             </span>
-            <span className="text-[11px] text-slate-400">Matriz TF-IDF ({ngramLabel})</span>
           </div>
-          <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 font-mono text-xs space-y-2">
-            <div>
-              <span className="text-[10px] text-slate-400 block mb-1 uppercase font-semibold">
-                Tokens Procesados Finales:
-              </span>
-              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                {activeMorphologyTokens.map((token, idx) => (
-                  <span
-                    key={idx}
-                    className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700"
-                  >
-                    {token}
-                  </span>
-                ))}
-              </div>
+          <div className="p-3 rounded-lg bg-surface border border-hairline font-mono text-xs space-y-2">
+            <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+              {activeMorphologyTokens.map((token, idx) => (
+                <span
+                  key={idx}
+                  className="px-2 py-0.5 rounded bg-subtle text-ink border border-hairline"
+                >
+                  {token}
+                </span>
+              ))}
             </div>
-            <div>
-              <span className="text-[10px] text-slate-400 block mb-1 uppercase font-semibold">
-                Cadena Formateada Suministrada al Vectorizador:
-              </span>
-              <p className="text-indigo-300 bg-slate-950 p-2.5 rounded-lg border border-slate-800/90 break-words">
-                "{nlpSteps.final_processed_text}"
-              </p>
-            </div>
+            <p className="text-brand bg-brand-tint p-3 rounded-lg border border-brand-border break-words">
+              "{nlpSteps.final_processed_text}"
+            </p>
           </div>
         </div>
       </div>

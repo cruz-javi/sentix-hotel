@@ -470,3 +470,8 @@ def test_operations_and_reset_endpoints(isolated_agent_client):
 
     ops_after = client.get("/api/agent/operations")
     assert ops_after.json()["counts"]["inbox_total"] == 0
+
+    net_resp = client.get("/api/network-info")
+    assert net_resp.status_code == 200
+    assert isinstance(net_resp.json()["local_ips"], list)
+    assert "port" in net_resp.json()

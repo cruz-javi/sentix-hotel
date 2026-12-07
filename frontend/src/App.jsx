@@ -7,11 +7,43 @@ import MetricsDashboard from './components/MetricsDashboard';
 import BatchAnalysis from './components/BatchAnalysis';
 import GuestQrPortal from './components/GuestQrPortal';
 import AgentWorkspace from './components/AgentWorkspace';
+import MobileGuestView from './components/MobileGuestView';
 import FeedbackModal from './components/FeedbackModal';
-import { MessageSquare, Layers, BarChart3, UploadCloud, QrCode, Bot } from 'lucide-react';
+import { MessageSquare, Layers, BarChart3, UploadCloud } from 'lucide-react';
+
+const THEME_STORAGE_KEY = 'sentix_ui_theme';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('live'); // 'live', 'pipeline', 'metrics', 'batch', 'qr-portal', 'agent'
+  const [activeTheme, setActiveTheme] = useState(() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY) || 'botanical';
+    } catch {
+      return 'botanical';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', activeTheme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, activeTheme);
+    } catch {
+      // Ignora almacenamiento restringido en modo privado
+    }
+  }, [activeTheme]);
+
+  // Ruta dedicada para huéspedes que escanean el QR desde un teléfono móvil (?portal=qr)
+  const searchParams = new URLSearchParams(window.location.search);
+  const isMobileQrMode = searchParams.get('portal') === 'qr';
+  const initialQrRoom = searchParams.get('room') || '';
+
+  if (isMobileQrMode) {
+    return <MobileGuestView initialRoom={initialQrRoom} />;
+  }
+
+  const [activeView, setActiveView] = useState('agent'); // 'agent' | 'qr-portal' | 'ml-lab'
+  const [mlSubTab, setMlSubTab] = useState('live'); // 'live' | 'pipeline' | 'metrics' | 'batch'
+  const [pendingHitlCount, setPendingHitlCount] = useState(0);
+
   const [reviewText, setReviewText] = useState('');
   const [predictResult, setPredictResult] = useState(null);
   const [nlpSteps, setNlpSteps] = useState(null);
@@ -20,8 +52,6 @@ export default function App() {
   const [decisionThreshold, setDecisionThreshold] = useState(null);
   const [lastAgentResult, setLastAgentResult] = useState(null);
 
-  // La configuración efectiva (umbral, n-gramas, negaciones, límites) se solicita al
-  // backend para no duplicar en la interfaz los valores definidos en src/config.py.
   useEffect(() => {
     let isMounted = true;
 
@@ -34,8 +64,8 @@ export default function App() {
           setRuntimeConfig(data);
           setDecisionThreshold(data.decision_threshold);
         }
-      } catch (error) {
-        // Sin configuración remota los componentes mantienen sus valores por defecto
+      } catch {
+        // Mantiene valores por defecto si el servidor aún está iniciando
       }
     }
 
@@ -45,9 +75,6 @@ export default function App() {
     };
   }, []);
 
-  // Permite cambiar el umbral de decisión en tiempo de ejecución sin reiniciar el
-  // backend. Útil en defensa para mostrar cómo varían las predicciones al ajustar
-  // la sensibilidad del clasificador.
   async function updateDecisionThreshold(newThreshold) {
     try {
       const response = await fetch('/api/config/threshold', {
@@ -69,7 +96,6 @@ export default function App() {
     }
   }
 
-  // Estado del modal de feedback unificado
   const [feedbackModal, setFeedbackModal] = useState({
     isOpen: false,
     type: 'info',
@@ -98,27 +124,25 @@ export default function App() {
       handleShowFeedback({
         type: 'warning',
         title: 'Texto Requerido',
-        message: 'Por favor, introduce una reseña antes de solicitar la clasificación de sentimiento.',
+        message: 'Introduce una reseña antes de solicitar la clasificación de sentimiento.',
       });
       return;
     }
 
     setLoading(true);
-
     try {
-      const predictPromise = fetch('/api/predict', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: trimmed }),
-      });
-
-      const nlpPromise = fetch('/api/nlp-steps', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: trimmed }),
-      });
-
-      const [resPredict, resNlp] = await Promise.all([predictPromise, nlpPromise]);
+      const [resPredict, resNlp] = await Promise.all([
+        fetch('/api/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: trimmed }),
+        }),
+        fetch('/api/nlp-steps', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: trimmed }),
+        }),
+      ]);
 
       if (!resPredict.ok) {
         const errorJson = await resPredict.json().catch(() => ({}));
@@ -143,203 +167,137 @@ export default function App() {
     }
   };
 
+  const mlSubTabs = [
+    { id: 'live', label: 'Clasificador en Vivo', icon: MessageSquare },
+    { id: 'pipeline', label: 'Pipeline PLN', icon: Layers },
+    { id: 'metrics', label: 'Métricas del Modelo', icon: BarChart3 },
+    { id: 'batch', label: 'Lote CSV', icon: UploadCloud },
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-indigo-600 selection:text-white">
-      {/* Barra de Navegación */}
-      <Navbar />
+    <div className="min-h-screen bg-canvas text-ink flex flex-col font-sans">
+      <Navbar
+        activeView={activeView}
+        onSelectView={setActiveView}
+        pendingHitlCount={pendingHitlCount}
+        activeTheme={activeTheme}
+        onChangeTheme={setActiveTheme}
+      />
 
-      {/* Contenido Principal (60% slate-950, 30% slate-900/slate-800, 10% indigo) */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Pestañas de Navegación Sobrias */}
-        <div className="flex border-b border-slate-800 space-x-1 sm:space-x-2 overflow-x-auto pb-1 text-xs font-medium">
-          <button
-            type="button"
-            onClick={() => setActiveTab('live')}
-            className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 whitespace-nowrap ${
-              activeTab === 'live'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
-          >
-            <MessageSquare className="w-4 h-4" />
-            <span>Clasificador en Vivo</span>
-          </button>
+        {activeView === 'agent' && (
+          <div key="view-agent" className="sx-view-enter">
+            <AgentWorkspace
+              onShowFeedback={handleShowFeedback}
+              externalAgentResult={lastAgentResult}
+              onAgentResultChange={setLastAgentResult}
+              onPendingCountChange={setPendingHitlCount}
+              onOpenQrPortal={() => setActiveView('qr-portal')}
+            />
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('pipeline')}
-            className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 whitespace-nowrap ${
-              activeTab === 'pipeline'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            <span>Pipeline PLN Paso a Paso</span>
-            {nlpSteps && (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            )}
-          </button>
+        {activeView === 'qr-portal' && (
+          <div key="view-qr" className="sx-view-enter">
+            <GuestQrPortal
+              onShowFeedback={handleShowFeedback}
+              onWebhookCompleted={(res) => setLastAgentResult(res)}
+              onOpenWorkspace={(res) => {
+                if (res) setLastAgentResult(res);
+                setActiveView('agent');
+              }}
+            />
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('metrics')}
-            className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 whitespace-nowrap ${
-              activeTab === 'metrics'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
-          >
-            <BarChart3 className="w-4 h-4" />
-            <span>Métricas del Modelo</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('batch')}
-            className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 whitespace-nowrap ${
-              activeTab === 'batch'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
-          >
-            <UploadCloud className="w-4 h-4" />
-            <span>Análisis por Lote CSV</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('qr-portal')}
-            className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 whitespace-nowrap ${
-              activeTab === 'qr-portal'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
-          >
-            <QrCode className="w-4 h-4" />
-            <span>Portal Huésped (QR)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('agent')}
-            className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 whitespace-nowrap ${
-              activeTab === 'agent'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
-          >
-            <Bot className="w-4 h-4" />
-            <span>Asistente Operativo</span>
-            {lastAgentResult?.status === 'esperando_aprobacion' ? (
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-            ) : lastAgentResult ? (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            ) : null}
-          </button>
-        </div>
-
-        {/* Vista 1: Clasificador en Vivo */}
-        {activeTab === 'live' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7">
-                <ReviewInput
-                  text={reviewText}
-                  setText={setReviewText}
-                  onAnalyze={handleAnalyze}
-                  loading={loading}
-                  config={runtimeConfig}
-                />
+        {activeView === 'ml-lab' && (
+          <div key="view-ml" className="sx-view-enter space-y-6">
+            <div className="sx-surface-card rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold text-ink">
+                  Laboratorio del Clasificador Base (Fase 1)
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  Inspección directa del pipeline Scikit-Learn utilizado como herramienta por Sentix-Hotel Ops
+                </p>
               </div>
-              <div className="lg:col-span-5 h-full">
-                <SentimentResult
-                  result={predictResult}
-                  config={runtimeConfig}
-                  decisionThreshold={decisionThreshold}
-                  updateDecisionThreshold={updateDecisionThreshold}
-                />
+
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-subtle border border-hairline overflow-x-auto">
+                {mlSubTabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = mlSubTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setMlSubTab(tab.id)}
+                      className={`h-8 px-3 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 whitespace-nowrap sx-press ${
+                        active
+                          ? 'bg-surface text-ink border border-hairline shadow-sm font-semibold'
+                          : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {nlpSteps && (
-              <div className="space-y-3 pt-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                    Desglose Técnico de Procesamiento
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('pipeline')}
-                    className="text-xs text-indigo-400 hover:underline font-medium"
-                  >
-                    Abrir Vista Completa de PLN →
-                  </button>
+            {mlSubTab === 'live' && (
+              <div key="sub-live" className="sx-view-enter space-y-6">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  <div className="lg:col-span-7">
+                    <ReviewInput
+                      text={reviewText}
+                      setText={setReviewText}
+                      onAnalyze={handleAnalyze}
+                      loading={loading}
+                      config={runtimeConfig}
+                    />
+                  </div>
+                  <div className="lg:col-span-5 h-full">
+                    <SentimentResult
+                      result={predictResult}
+                      config={runtimeConfig}
+                      decisionThreshold={decisionThreshold}
+                      updateDecisionThreshold={updateDecisionThreshold}
+                    />
+                  </div>
                 </div>
+
+                {nlpSteps && (
+                  <NlpPipelineView nlpSteps={nlpSteps} loading={loading} config={runtimeConfig} />
+                )}
+              </div>
+            )}
+
+            {mlSubTab === 'pipeline' && (
+              <div key="sub-pipeline" className="sx-view-enter">
                 <NlpPipelineView nlpSteps={nlpSteps} loading={loading} config={runtimeConfig} />
               </div>
             )}
-          </div>
-        )}
 
-        {/* Vista 2: Pipeline PLN Paso a Paso */}
-        {activeTab === 'pipeline' && (
-          <div className="space-y-6">
-            <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl flex items-center justify-between flex-wrap gap-3">
-              <div>
-                <span className="text-[11px] text-slate-500 uppercase font-semibold block">Reseña Activa</span>
-                <p className="text-xs text-slate-300 font-mono">
-                  {reviewText ? `"${reviewText}"` : 'Ninguna reseña analizada aún. Ingrese una en la pestaña del clasificador.'}
-                </p>
+            {mlSubTab === 'metrics' && (
+              <div key="sub-metrics" className="sx-view-enter">
+                <MetricsDashboard
+                  onShowFeedback={handleShowFeedback}
+                  config={runtimeConfig}
+                  decisionThreshold={decisionThreshold}
+                />
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('live')}
-                className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium border border-slate-700 transition"
-              >
-                Cambiar Texto
-              </button>
-            </div>
-            <NlpPipelineView nlpSteps={nlpSteps} loading={loading} config={runtimeConfig} />
+            )}
+
+            {mlSubTab === 'batch' && (
+              <div key="sub-batch" className="sx-view-enter">
+                <BatchAnalysis onShowFeedback={handleShowFeedback} />
+              </div>
+            )}
           </div>
-        )}
-
-        {/* Vista 3: Métricas del Modelo */}
-        {activeTab === 'metrics' && (
-          <MetricsDashboard
-            onShowFeedback={handleShowFeedback}
-            config={runtimeConfig}
-            decisionThreshold={decisionThreshold}
-            updateDecisionThreshold={updateDecisionThreshold}
-          />
-        )}
-
-        {/* Vista 4: Análisis por Lote CSV */}
-        {activeTab === 'batch' && <BatchAnalysis onShowFeedback={handleShowFeedback} />}
-
-        {/* Vista 5: Portal Huésped QR (Ingesta Automática) */}
-        {activeTab === 'qr-portal' && (
-          <GuestQrPortal
-            onShowFeedback={handleShowFeedback}
-            onWebhookCompleted={(res) => setLastAgentResult(res)}
-            onOpenWorkspace={(res) => {
-              if (res) setLastAgentResult(res);
-              setActiveTab('agent');
-            }}
-          />
-        )}
-
-        {/* Vista 6: Asistente Operativo (Agente IA) */}
-        {activeTab === 'agent' && (
-          <AgentWorkspace
-            onShowFeedback={handleShowFeedback}
-            externalAgentResult={lastAgentResult}
-            onAgentResultChange={setLastAgentResult}
-          />
         )}
       </main>
 
-      {/* Modal Unificado de Feedback */}
       <FeedbackModal
         isOpen={feedbackModal.isOpen}
         onClose={handleCloseFeedback}
@@ -349,24 +307,14 @@ export default function App() {
         details={feedbackModal.details}
       />
 
-      {/* Pie de Página Profesional y Sobrio */}
-      <footer className="border-t border-slate-800/80 py-6 text-xs text-slate-500 bg-slate-950">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div>
-            <p className="font-semibold text-slate-400">
-              Sentix-Hotel
-            </p>
-            <p className="text-[11px] text-slate-600">
-              Plataforma de Análisis de Sentimiento y Minería de Opinión en Reseñas de Hospedaje
-            </p>
-          </div>
-          <div className="flex items-center space-x-3 text-[11px] text-slate-500 font-mono">
-            <span>FastAPI REST API</span>
-            <span>·</span>
-            <span>Scikit-Learn TF-IDF</span>
-            <span>·</span>
-            <span>React + Vite</span>
-          </div>
+      <footer className="no-print border-t border-hairline py-4 text-xs text-ink-muted bg-surface">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
+          <span className="font-medium text-ink">
+            Sentix-Hotel Ops · Agente Operativo de Calidad Hotelera
+          </span>
+          <span className="font-mono text-[11px] text-ink-faint">
+            FastAPI · Sentix ML Pipeline · Router + Tool Use + HITL
+          </span>
         </div>
       </footer>
     </div>
