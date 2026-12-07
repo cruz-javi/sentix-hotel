@@ -42,6 +42,9 @@ class LLMConfig:
     model: str = DEFAULT_MODEL
     fast_model: str = DEFAULT_FAST_MODEL
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    fallback_api_key: str = ""
+    fallback_base_url: str = ""
+    fallback_model: str = ""
 
 
 @dataclass
@@ -131,6 +134,9 @@ def load_llm_config(env_path: Path | None = None, require_key: bool = True) -> L
         model=model,
         fast_model=fast_model,
         timeout_seconds=timeout,
+        fallback_api_key=_get("LLM_FALLBACK_API_KEY"),
+        fallback_base_url=_get("LLM_FALLBACK_BASE_URL").rstrip("/"),
+        fallback_model=_get("LLM_FALLBACK_MODEL"),
     )
 
 
@@ -168,12 +174,18 @@ class ClienteLLM:
         self.usage = LLMUsageStats()
         self._transport = transport
 
-    def _post_chat_completion(self, payload: dict[str, Any]) -> tuple[dict[str, Any], float]:
+    def _send_request(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        payload: dict[str, Any],
+    ) -> tuple[dict[str, Any], float]:
         headers = {
-            "Authorization": f"Bearer {self.config.api_key}",
+            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
-        url = f"{self.config.base_url}/chat/completions"
+        url = f"{base_url}/chat/completions"
         start = time.perf_counter()
         try:
             with httpx.Client(
@@ -182,7 +194,7 @@ class ClienteLLM:
             ) as client:
                 response = client.post(url, headers=headers, json=payload)
         except httpx.HTTPError as exc:
-            raise LLMClientError(f"Error de red al consultar {self.config.base_url}: {exc}") from exc
+            raise LLMClientError(f"Error de red al consultar {base_url}: {exc}") from exc
 
         latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
         if response.status_code >= 400:
@@ -197,6 +209,47 @@ class ClienteLLM:
             raise LLMClientError("La respuesta del proveedor LLM no es JSON válido.") from exc
 
         return data, latency_ms
+
+    def _has_fallback(self) -> bool:
+        return bool(
+            self.config.fallback_api_key
+            and self.config.fallback_base_url
+            and self.config.fallback_model
+        )
+
+    def _post_chat_completion(
+        self,
+        payload: dict[str, Any],
+        *,
+        for_structured: bool = False,
+    ) -> tuple[dict[str, Any], float, str]:
+        """Envía al proveedor primario y conmuta al secundario ante cuota o error temporal."""
+        primary_model = str(payload.get("model") or self.config.model)
+        try:
+            data, latency_ms = self._send_request(
+                base_url=self.config.base_url,
+                api_key=self.config.api_key,
+                payload=payload,
+            )
+            return data, latency_ms, primary_model
+        except LLMClientError as primary_exc:
+            if not self._has_fallback():
+                raise
+            # Conmuta automáticamente al proveedor de respaldo (ej. NVIDIA NIM) ante 429/5xx.
+            fallback_payload = dict(payload)
+            fallback_payload["model"] = self.config.fallback_model
+            fallback_payload.pop("reasoning_effort", None)
+            if for_structured:
+                fallback_payload.pop("response_format", None)
+            try:
+                data, latency_ms = self._send_request(
+                    base_url=self.config.fallback_base_url,
+                    api_key=self.config.fallback_api_key,
+                    payload=fallback_payload,
+                )
+                return data, latency_ms, self.config.fallback_model
+            except LLMClientError:
+                raise primary_exc
 
     @staticmethod
     def _build_messages(
@@ -237,8 +290,8 @@ class ClienteLLM:
         if reasoning_effort and "gpt-oss" in selected_model:
             payload["reasoning_effort"] = reasoning_effort
 
-        data, latency_ms = self._post_chat_completion(payload)
-        self.usage.register(selected_model, data.get("usage") or {}, latency_ms)
+        data, latency_ms, active_model = self._post_chat_completion(payload)
+        self.usage.register(active_model, data.get("usage") or {}, latency_ms)
 
         choices = data.get("choices") or []
         if not choices:
@@ -261,7 +314,7 @@ class ClienteLLM:
             tool_calls=parsed_calls,
             reasoning=str(message.get("reasoning") or "").strip(),
             finish_reason=str(choice.get("finish_reason") or "stop"),
-            model=str(data.get("model") or selected_model),
+            model=str(data.get("model") or active_model),
             latency_ms=latency_ms,
             raw_message=message,
         )
@@ -296,8 +349,8 @@ class ClienteLLM:
         if reasoning_effort and "gpt-oss" in selected_model:
             payload["reasoning_effort"] = reasoning_effort
 
-        data, latency_ms = self._post_chat_completion(payload)
-        self.usage.register(selected_model, data.get("usage") or {}, latency_ms)
+        data, latency_ms, active_model = self._post_chat_completion(payload, for_structured=True)
+        self.usage.register(active_model, data.get("usage") or {}, latency_ms)
 
         choices = data.get("choices") or []
         if not choices:
