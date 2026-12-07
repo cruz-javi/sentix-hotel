@@ -15,6 +15,14 @@ from src.agent.llm_client import (
     load_llm_config,
 )
 from src.agent.store import HotelOperationsStore
+from src.agent.tools import (
+    OPERATIONS_SPECIALIST_TOOLS,
+    REVIEW_SPECIALIST_TOOLS,
+    Herramienta,
+    RegistroHerramientas,
+    SentixToolContext,
+    build_agent_tool_registry,
+)
 
 __all__ = [
     "ClienteLLM",
@@ -24,5 +32,11 @@ __all__ = [
     "LLMUsageStats",
     "ToolCallRequest",
     "HotelOperationsStore",
+    "Herramienta",
+    "RegistroHerramientas",
+    "SentixToolContext",
+    "REVIEW_SPECIALIST_TOOLS",
+    "OPERATIONS_SPECIALIST_TOOLS",
+    "build_agent_tool_registry",
     "load_llm_config",
 ]
