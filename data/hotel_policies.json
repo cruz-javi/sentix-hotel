@@ -1,0 +1,59 @@
+{
+  "hotel_name": "Sentix Grand Hotel",
+  "policies": {
+    "compensaciones": {
+      "title": "Política de Compensaciones y Reembolsos",
+      "auto_notify_limit_usd": 15.0,
+      "manager_approval_required_above_usd": 15.0,
+      "suggested_max_voucher_usd": 40.0,
+      "rules": [
+        "Cortesías menores hasta USD 15 (desayuno de cortesía, bebida de bienvenida o late check-out sin cargo) pueden emitirse con notificación operativa.",
+        "Toda compensación económica superior a USD 15 y cualquier reembolso monetario requieren aprobación expresa de gerencia (Human in the Loop).",
+        "Ante fallas severas de habitación o higiene se sugiere un bono máximo de USD 40 sujeto a aprobación de gerencia.",
+        "Si gerencia rechaza una compensación para un caso o habitación, queda bloqueada ante nuevos intentos sin revisión humana."
+      ]
+    },
+    "mantenimiento": {
+      "title": "Protocolo de Mantenimiento e Infraestructura",
+      "sla_high_priority_minutes": 30,
+      "sla_medium_priority_minutes": 120,
+      "rules": [
+        "Fallas de aire acondicionado, agua caliente, electricidad, filtraciones o humedad generan ticket de prioridad Alta con atención en 30 minutos.",
+        "Incidencias de Wi-Fi, televisión o mobiliario menor generan ticket de prioridad Media con revisión en 2 horas.",
+        "Si la falla crítica no se resuelve en 1 hora, recepción debe ofrecer cambio a una habitación de categoría igual o superior."
+      ]
+    },
+    "limpieza": {
+      "title": "Protocolo de Limpieza y Ama de Llaves",
+      "sla_high_priority_minutes": 20,
+      "rules": [
+        "Reportes de sábanas manchadas, mal olor, baño sucio o presencia de plagas generan ticket de prioridad Alta para Ama de Llaves con atención en 20 minutos.",
+        "Supervisión de pisos debe verificar la habitación antes de cerrar la incidencia y notificar al huésped."
+      ]
+    },
+    "recepcion": {
+      "title": "Protocolo de Recepción y Check-in",
+      "check_in_time": "15:00",
+      "check_out_time": "12:00",
+      "rules": [
+        "Demoras superiores a 20 minutos en check-in o reclamos de trato generan ticket de prioridad Media para Jefatura de Recepción.",
+        "El late check-out hasta las 14:00 es gratuito según disponibilidad y puede ofrecerse sin costo adicional."
+      ]
+    },
+    "alimentos": {
+      "title": "Protocolo de Restaurante y Alimentos",
+      "rules": [
+        "Quejas sobre temperatura, variedad o calidad en buffet o room service generan ticket para Jefatura de Cocina.",
+        "Se puede ofrecer bebida o postre de cortesía (<= USD 15) como gesto inmediato de recuperación."
+      ]
+    },
+    "fidelizacion": {
+      "title": "Protocolo de Respuesta a Reseñas Positivas",
+      "rules": [
+        "Agradecer de forma personalizada mencionando los aspectos destacados por el huésped.",
+        "No abrir tickets de falla ni ofrecer compensaciones monetarias cuando la reseña sea positiva.",
+        "Registrar el comentario positivo en la bitácora operativa para reconocimiento interno del equipo."
+      ]
+    }
+  }
+}
