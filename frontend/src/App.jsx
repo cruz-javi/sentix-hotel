@@ -5,17 +5,20 @@ import SentimentResult from './components/SentimentResult';
 import NlpPipelineView from './components/NlpPipelineView';
 import MetricsDashboard from './components/MetricsDashboard';
 import BatchAnalysis from './components/BatchAnalysis';
+import GuestQrPortal from './components/GuestQrPortal';
+import AgentWorkspace from './components/AgentWorkspace';
 import FeedbackModal from './components/FeedbackModal';
-import { MessageSquare, Layers, BarChart3, UploadCloud } from 'lucide-react';
+import { MessageSquare, Layers, BarChart3, UploadCloud, QrCode, Bot } from 'lucide-react';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('live'); // 'live', 'pipeline', 'metrics', 'batch'
+  const [activeTab, setActiveTab] = useState('live'); // 'live', 'pipeline', 'metrics', 'batch', 'qr-portal', 'agent'
   const [reviewText, setReviewText] = useState('');
   const [predictResult, setPredictResult] = useState(null);
   const [nlpSteps, setNlpSteps] = useState(null);
   const [loading, setLoading] = useState(false);
   const [runtimeConfig, setRuntimeConfig] = useState(null);
   const [decisionThreshold, setDecisionThreshold] = useState(null);
+  const [lastAgentResult, setLastAgentResult] = useState(null);
 
   // La configuración efectiva (umbral, n-gramas, negaciones, límites) se solicita al
   // backend para no duplicar en la interfaz los valores definidos en src/config.py.
@@ -203,6 +206,37 @@ export default function App() {
             <UploadCloud className="w-4 h-4" />
             <span>Análisis por Lote CSV</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('qr-portal')}
+            className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 whitespace-nowrap ${
+              activeTab === 'qr-portal'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+            }`}
+          >
+            <QrCode className="w-4 h-4" />
+            <span>Portal Huésped (QR)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('agent')}
+            className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 whitespace-nowrap ${
+              activeTab === 'agent'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+            }`}
+          >
+            <Bot className="w-4 h-4" />
+            <span>Asistente Operativo</span>
+            {lastAgentResult?.status === 'esperando_aprobacion' ? (
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+            ) : lastAgentResult ? (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            ) : null}
+          </button>
         </div>
 
         {/* Vista 1: Clasificador en Vivo */}
@@ -282,6 +316,27 @@ export default function App() {
 
         {/* Vista 4: Análisis por Lote CSV */}
         {activeTab === 'batch' && <BatchAnalysis onShowFeedback={handleShowFeedback} />}
+
+        {/* Vista 5: Portal Huésped QR (Ingesta Automática) */}
+        {activeTab === 'qr-portal' && (
+          <GuestQrPortal
+            onShowFeedback={handleShowFeedback}
+            onWebhookCompleted={(res) => setLastAgentResult(res)}
+            onOpenWorkspace={(res) => {
+              if (res) setLastAgentResult(res);
+              setActiveTab('agent');
+            }}
+          />
+        )}
+
+        {/* Vista 6: Asistente Operativo (Agente IA) */}
+        {activeTab === 'agent' && (
+          <AgentWorkspace
+            onShowFeedback={handleShowFeedback}
+            externalAgentResult={lastAgentResult}
+            onAgentResultChange={setLastAgentResult}
+          />
+        )}
       </main>
 
       {/* Modal Unificado de Feedback */}
