@@ -202,6 +202,127 @@ export default function TicketsWorkspace({
 
       {activeTab === "tickets" && (
         <div className="space-y-4">
+          {(() => {
+            const linkedCheckpointIds = new Set(
+              allTickets
+                .map((t) => t.pending_checkpoint?.checkpoint_id)
+                .filter(Boolean)
+            );
+            const orphanCheckpoints = (
+              operations?.pending_approvals || []
+            ).filter((cp) => !linkedCheckpointIds.has(cp.checkpoint_id));
+
+            if (orphanCheckpoints.length === 0) return null;
+
+            return (
+              <div className="space-y-3">
+                {orphanCheckpoints.map((pendingChk) => {
+                  const chkId = pendingChk.checkpoint_id;
+                  const chkAmountValue =
+                    ticketAmounts[chkId] ??
+                    String(pendingChk?.tool_arguments?.amount_usd ?? "");
+                  const chkNoteValue = ticketNotes[chkId] ?? "";
+                  return (
+                    <div
+                      key={chkId}
+                      className="p-4 rounded-xl bg-[#FFFBEB] border border-[#FCD34D] space-y-2.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#78350F]">
+                          <ShieldAlert className="w-4 h-4 shrink-0" />
+                          <span>
+                            Compensación HITL pendiente sin ticket asociado ·{" "}
+                            {chkId}
+                          </span>
+                        </span>
+                        <span className="font-mono text-[11px] text-[#78350F]">
+                          Hab. {pendingChk.room_number || "Sin especificar"}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#78350F]">
+                        {pendingChk.policy_reason}
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          aria-label={`Monto USD para ${chkId}`}
+                          value={chkAmountValue}
+                          onChange={(e) =>
+                            setTicketAmounts((prev) => ({
+                              ...prev,
+                              [chkId]: e.target.value,
+                            }))
+                          }
+                          placeholder="Monto USD"
+                          className="h-8 px-2.5 rounded-md bg-white border border-[#F59E0B] text-ink font-mono text-xs"
+                        />
+                        <input
+                          type="text"
+                          aria-label={`Nota de gerencia para ${chkId}`}
+                          value={chkNoteValue}
+                          onChange={(e) =>
+                            setTicketNotes((prev) => ({
+                              ...prev,
+                              [chkId]: e.target.value,
+                            }))
+                          }
+                          placeholder="Nota de gerencia (opcional)"
+                          className="h-8 px-2.5 rounded-md bg-white border border-[#F59E0B] text-ink text-xs"
+                        />
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          disabled={decisionLoading}
+                          onClick={async () => {
+                            await onHumanDecision?.("aprobar", pendingChk, {
+                              amountUsd: chkAmountValue,
+                              reviewerNote: chkNoteValue,
+                            });
+                            setTicketAmounts((prev) => {
+                              const next = { ...prev };
+                              delete next[chkId];
+                              return next;
+                            });
+                            setTicketNotes((prev) => {
+                              const next = { ...prev };
+                              delete next[chkId];
+                              return next;
+                            });
+                          }}
+                          className="h-8 px-3 rounded-md bg-[#065F46] text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Aprobar compensación</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={decisionLoading}
+                          onClick={async () => {
+                            await onHumanDecision?.("rechazar", pendingChk, {
+                              reviewerNote: chkNoteValue,
+                            });
+                            setTicketNotes((prev) => {
+                              const next = { ...prev };
+                              delete next[chkId];
+                              return next;
+                            });
+                          }}
+                          className="h-8 px-3 rounded-md bg-[#991B1B] text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Rechazar</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+
           {allTickets.length > 0 && (
             <div className="flex items-center gap-2 flex-wrap">
               {[

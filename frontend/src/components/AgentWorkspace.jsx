@@ -19,6 +19,8 @@ import {
   Clock,
 } from "lucide-react";
 
+const AUTO_DEFER_SECONDS = 25;
+
 const STATUS_BADGES = {
   completada: "bg-[#ECFDF5] border-[#A7F3D0] text-[#14532D]",
   esperando_aprobacion: "bg-[#FFFBEB] border-[#FCD34D] text-[#78350F]",
@@ -38,6 +40,9 @@ export default function AgentWorkspace({
   onShowFeedback,
   onOpenQrPortal,
   onOpenTickets,
+  deferredCheckpointIds = [],
+  onDeferCheckpoint,
+  onRestoreCheckpoint,
   showConsole,
   onToggleConsole,
   liveSync,
@@ -48,6 +53,8 @@ export default function AgentWorkspace({
   const [promptText, setPromptText] = useState("");
   const [editedAmountUsd, setEditedAmountUsd] = useState("");
   const [reviewerNote, setReviewerNote] = useState("");
+  const [deferCountdown, setDeferCountdown] = useState(AUTO_DEFER_SECONDS);
+  const [autoDeferPaused, setAutoDeferPaused] = useState(false);
 
   const activeCheckpoint =
     agentResult?.status === "esperando_aprobacion" &&
@@ -55,12 +62,48 @@ export default function AgentWorkspace({
       ? agentResult.pending_checkpoint
       : (operations?.pending_approvals || [])[0] || null;
 
+  const isCheckpointDeferred = Boolean(
+    activeCheckpoint &&
+      deferredCheckpointIds.includes(activeCheckpoint.checkpoint_id)
+  );
+
   useEffect(() => {
     if (activeCheckpoint?.tool_arguments?.amount_usd !== undefined) {
       setEditedAmountUsd(String(activeCheckpoint.tool_arguments.amount_usd));
       setReviewerNote("");
     }
-  }, [activeCheckpoint?.checkpoint_id]);
+    setDeferCountdown(AUTO_DEFER_SECONDS);
+    setAutoDeferPaused(false);
+  }, [activeCheckpoint?.checkpoint_id, isCheckpointDeferred]);
+
+  useEffect(() => {
+    if (
+      !activeCheckpoint ||
+      isCheckpointDeferred ||
+      autoDeferPaused ||
+      decisionLoading
+    ) {
+      return;
+    }
+
+    const intervalId = setInterval(() => {
+      setDeferCountdown((prev) => {
+        if (prev <= 1) {
+          clearInterval(intervalId);
+          onDeferCheckpoint?.(activeCheckpoint.checkpoint_id);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(intervalId);
+  }, [
+    activeCheckpoint?.checkpoint_id,
+    isCheckpointDeferred,
+    autoDeferPaused,
+    decisionLoading,
+  ]);
 
   const counts = operations?.counts || {
     inbox_total: 0,
@@ -298,24 +341,32 @@ export default function AgentWorkspace({
             showConsole ? "xl:col-span-7" : "xl:col-span-12"
           } space-y-6`}
         >
-          {activeCheckpoint && (
+          {activeCheckpoint && !isCheckpointDeferred && (
             <div className="bg-[#FFFBEB] border border-[#FCD34D] p-6 rounded-xl space-y-4 shadow-sm sx-view-enter">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-[#78350F] flex-shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <h3 className="text-sm font-semibold text-[#78350F]">
-                    Aprobación Gerencial Requerida ·{" "}
-                    {activeCheckpoint.checkpoint_id}
-                  </h3>
-                  <p className="text-xs text-[#78350F] leading-relaxed">
-                    {activeCheckpoint.policy_reason}
-                  </p>
-                  <p className="text-xs font-mono text-[#78350F]">
-                    Hab. {activeCheckpoint.room_number || "Sin especificar"} ·{" "}
-                    {activeCheckpoint.tool_name} (
-                    {activeCheckpoint.tool_arguments?.compensation_type})
-                  </p>
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="w-5 h-5 text-[#78350F] flex-shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-semibold text-[#78350F]">
+                      Aprobación Gerencial Requerida ·{" "}
+                      {activeCheckpoint.checkpoint_id}
+                    </h3>
+                    <p className="text-xs text-[#78350F] leading-relaxed">
+                      {activeCheckpoint.policy_reason}
+                    </p>
+                    <p className="text-xs font-mono text-[#78350F]">
+                      Hab. {activeCheckpoint.room_number || "Sin especificar"} ·{" "}
+                      {activeCheckpoint.tool_name} (
+                      {activeCheckpoint.tool_arguments?.compensation_type})
+                    </p>
+                  </div>
                 </div>
+
+                <span className="text-[11px] font-mono px-2.5 py-1 rounded-md bg-white/80 text-[#78350F] border border-[#F59E0B] tabular-nums whitespace-nowrap">
+                  {autoDeferPaused
+                    ? "Edición activa"
+                    : `Pasa a Tickets en ${deferCountdown}s`}
+                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -333,7 +384,11 @@ export default function AgentWorkspace({
                     min="0"
                     max="500"
                     value={editedAmountUsd}
-                    onChange={(e) => setEditedAmountUsd(e.target.value)}
+                    onFocus={() => setAutoDeferPaused(true)}
+                    onChange={(e) => {
+                      setAutoDeferPaused(true);
+                      setEditedAmountUsd(e.target.value);
+                    }}
                     className="w-full h-10 bg-white border border-[#F59E0B] rounded-lg px-3 text-xs font-mono text-ink tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#92400E]/30"
                   />
                 </div>
@@ -348,14 +403,18 @@ export default function AgentWorkspace({
                     id="hitl-note"
                     type="text"
                     value={reviewerNote}
-                    onChange={(e) => setReviewerNote(e.target.value)}
+                    onFocus={() => setAutoDeferPaused(true)}
+                    onChange={(e) => {
+                      setAutoDeferPaused(true);
+                      setReviewerNote(e.target.value);
+                    }}
                     placeholder="Ej. Ajustado según tope de política USD 30"
                     className="w-full h-10 bg-white border border-[#F59E0B] rounded-lg px-3 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#92400E]/30"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                 <button
                   type="button"
                   disabled={decisionLoading}
@@ -365,7 +424,7 @@ export default function AgentWorkspace({
                       reviewerNote,
                     })
                   }
-                  className="flex-1 h-10 px-4 sx-btn-primary rounded-lg text-xs font-medium flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="flex-1 min-w-[160px] h-10 px-4 sx-btn-primary rounded-lg text-xs font-medium flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   {decisionLoading ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -383,11 +442,54 @@ export default function AgentWorkspace({
                     })
                   }
                   style={{ backgroundColor: "#991B1B", color: "#FFFFFF" }}
-                  className="flex-1 h-10 px-4 rounded-lg text-xs font-medium flex items-center justify-center gap-2 disabled:opacity-50 hover:opacity-90 transition-opacity sx-press"
+                  className="flex-1 min-w-[120px] h-10 px-4 rounded-lg text-xs font-medium flex items-center justify-center gap-2 disabled:opacity-50 hover:opacity-90 transition-opacity sx-press"
                 >
                   <XCircle className="w-3.5 h-3.5" />
                   <span>Rechazar</span>
                 </button>
+                <button
+                  type="button"
+                  disabled={decisionLoading}
+                  onClick={() =>
+                    onDeferCheckpoint?.(activeCheckpoint.checkpoint_id)
+                  }
+                  className="h-10 px-4 rounded-lg bg-white text-[#78350F] border border-[#F59E0B] hover:bg-[#FEF3C7] text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50 transition-colors sx-press"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Resolver luego</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeCheckpoint && isCheckpointDeferred && (
+            <div className="p-3.5 rounded-xl border border-[#FCD34D] bg-[#FFFBEB] flex flex-wrap items-center justify-between gap-3 text-xs sx-view-enter">
+              <span className="inline-flex items-center gap-2 text-[#78350F] font-medium">
+                <Clock className="w-4 h-4 shrink-0" />
+                <span>
+                  Pausa HITL {activeCheckpoint.checkpoint_id} pospuesta ·
+                  guardada en Gestión de Tickets
+                </span>
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onRestoreCheckpoint?.(activeCheckpoint.checkpoint_id)
+                  }
+                  className="h-8 px-3 rounded-lg bg-white border border-[#F59E0B] text-[#78350F] hover:bg-[#FEF3C7] font-medium transition-colors"
+                >
+                  Resolver aquí
+                </button>
+                {onOpenTickets && (
+                  <button
+                    type="button"
+                    onClick={onOpenTickets}
+                    className="h-8 px-3 rounded-lg sx-btn-primary font-medium"
+                  >
+                    Ir a Tickets
+                  </button>
+                )}
               </div>
             </div>
           )}

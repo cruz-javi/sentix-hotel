@@ -13,6 +13,7 @@ import FeedbackModal from './components/FeedbackModal';
 import { MessageSquare, Layers, BarChart3, UploadCloud } from 'lucide-react';
 
 const THEME_STORAGE_KEY = 'sentix_ui_theme';
+const DEFERRED_HITL_STORAGE_KEY = 'sentix_deferred_checkpoints';
 
 export default function App() {
   const [activeTheme, setActiveTheme] = useState(() => {
@@ -56,7 +57,36 @@ export default function App() {
   const [runtimeConfig, setRuntimeConfig] = useState(null);
   const [decisionThreshold, setDecisionThreshold] = useState(null);
   const [lastAgentResult, setLastAgentResult] = useState(null);
+  const [deferredCheckpointIds, setDeferredCheckpointIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem(DEFERRED_HITL_STORAGE_KEY);
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const lastSyncedExecutionIdRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DEFERRED_HITL_STORAGE_KEY, JSON.stringify(deferredCheckpointIds));
+    } catch {
+      // Ignora almacenamiento restringido en modo privado
+    }
+  }, [deferredCheckpointIds]);
+
+  const handleDeferCheckpoint = (checkpointId) => {
+    if (!checkpointId) return;
+    setDeferredCheckpointIds((prev) =>
+      prev.includes(checkpointId) ? prev : [...prev, checkpointId]
+    );
+  };
+
+  const handleRestoreCheckpoint = (checkpointId) => {
+    if (!checkpointId) return;
+    setDeferredCheckpointIds((prev) => prev.filter((id) => id !== checkpointId));
+  };
 
   const fetchOperations = async () => {
     try {
@@ -120,6 +150,9 @@ export default function App() {
       if (!res.ok) {
         throw new Error(data.detail || `Error HTTP ${res.status}`);
       }
+      setDeferredCheckpointIds((prev) =>
+        prev.filter((id) => id !== checkpointOverride.checkpoint_id)
+      );
       setLastAgentResult(data);
       await fetchOperations();
     } catch (err) {
@@ -172,6 +205,9 @@ export default function App() {
       if (!res.ok) {
         throw new Error(data.detail || `Error HTTP ${res.status}`);
       }
+      setDeferredCheckpointIds((prev) =>
+        prev.filter((id) => id !== checkpointOverride.checkpoint_id)
+      );
       setLastAgentResult(data);
       await fetchOperations();
       handleShowFeedback({
@@ -196,6 +232,7 @@ export default function App() {
       if (!res.ok) throw new Error('No se pudo reiniciar la bandeja.');
       lastSyncedExecutionIdRef.current = null;
       setLastAgentResult(null);
+      setDeferredCheckpointIds([]);
       await fetchOperations();
       handleShowFeedback({
         type: 'info',
@@ -385,6 +422,9 @@ export default function App() {
               onShowFeedback={handleShowFeedback}
               onOpenQrPortal={() => setActiveView('qr-portal')}
               onOpenTickets={() => setActiveView('tickets')}
+              deferredCheckpointIds={deferredCheckpointIds}
+              onDeferCheckpoint={handleDeferCheckpoint}
+              onRestoreCheckpoint={handleRestoreCheckpoint}
               showConsole={showConsole}
               onToggleConsole={() => setShowConsole((prev) => !prev)}
               liveSync={liveSync}
