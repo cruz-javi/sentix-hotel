@@ -261,9 +261,9 @@ export default function MobileGuestView({ initialRoom = '' }) {
               <div>
                 <h2 className="text-base font-semibold text-ink">
                   {agentResult?.status === 'esperando_aprobacion'
-                    ? 'Recibido · En revisión de gerencia'
+                    ? 'Reporte recibido · En revisión de gerencia'
                     : agentResult?.status === 'error'
-                    ? 'Registro guardado · Asistente no disponible'
+                    ? 'Comentario registrado · Atención directa'
                     : 'Comentario recibido'}
                 </h2>
                 <p className="text-xs text-ink-muted font-mono">
@@ -282,7 +282,11 @@ export default function MobileGuestView({ initialRoom = '' }) {
             )}
 
             <div className="p-4 rounded-lg bg-canvas border border-hairline text-sm text-ink leading-relaxed whitespace-pre-line">
-              {agentResult?.response_text || 'Gracias por compartir tu comentario con nosotros.'}
+              {agentResult?.status === 'esperando_aprobacion'
+                ? 'Hemos recibido tu comentario y lo derivamos a gerencia para su evaluación personalizada. Nuestro equipo se pondrá en contacto contigo a la brevedad.'
+                : agentResult?.status === 'error'
+                ? 'Tu comentario quedó registrado en recepción y nuestro equipo lo revisará de forma directa.'
+                : agentResult?.response_text || 'Gracias por compartir tu comentario con nosotros.'}
             </div>
 
             <button

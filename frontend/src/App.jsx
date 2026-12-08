@@ -99,6 +99,20 @@ export default function App() {
       if (latest?.execution_id && latest.execution_id !== lastSyncedExecutionIdRef.current) {
         lastSyncedExecutionIdRef.current = latest.execution_id;
         setLastAgentResult(latest);
+      } else if (latest) {
+        const liveIds = new Set(
+          (data?.pending_approvals || []).map((cp) => cp.checkpoint_id)
+        );
+        setLastAgentResult((prev) => {
+          if (
+            prev?.status === 'esperando_aprobacion' &&
+            prev?.pending_checkpoint?.checkpoint_id &&
+            !liveIds.has(prev.pending_checkpoint.checkpoint_id)
+          ) {
+            return latest;
+          }
+          return prev;
+        });
       }
     } catch {
       // Mantiene usable el workspace ante fallos transitorios de polling
@@ -122,6 +136,7 @@ export default function App() {
     isGuestReview = false,
     roomNumber = null,
     reviewId = null,
+    simulateMlFailure = false,
   }) => {
     const cleaned = (message || '').trim();
     if (!cleaned) {
@@ -144,6 +159,7 @@ export default function App() {
           review_id: reviewId,
           room_number: roomNumber || null,
           is_guest_review: isGuestReview,
+          simulate_ml_failure: Boolean(simulateMlFailure),
         }),
       });
       const data = await res.json().catch(() => ({}));

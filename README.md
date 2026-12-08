@@ -111,7 +111,7 @@ docker compose up --build
 
 Compilada en React + Vite + Tailwind CSS bajo paleta clara minimalista 60-30-10 en escala de 8px, iconografía Lucide SVG y modal unificado de feedback, centrada en el agente operativo:
 
-1. **Flujo en Vivo (Vista principal):** monitor en tiempo real sincronizado cada `1,5 s` con las reseñas recibidas desde el formulario QR móvil, mostrando ruta, clasificación con Regresión Logística, herramientas, respuesta y traza paso a paso. Incluye botón **Mostrar/Ocultar consola** (sin atajos ni simuladores artificiales) y control directo **Human in the Loop** con opción **`Resolver luego`** (y paso automático tras `25 s` de inactividad hacia **Gestión de Tickets** preservando la pausa duradera en disco).
+1. **Flujo en Vivo (Vista principal):** monitor en tiempo real sincronizado cada `1,5 s` con las reseñas recibidas desde el formulario QR móvil, mostrando ruta, clasificación con Regresión Logística, herramientas, respuesta y traza paso a paso. Incluye botón **Mostrar/Ocultar consola** (sin botones atajo, manteniendo únicamente el selector **`Simular fallo ML (Caso 5)`** en consola para demostración) y control directo **Human in the Loop** con opción **`Resolver luego`** (y paso automático tras `25 s` de inactividad hacia **Gestión de Tickets** preservando la pausa duradera en disco). En el formulario del huésped (`/?portal=qr`) nunca se exponen montos internos ni sugerencias de reembolso en USD.
 2. **Gestión de Tickets:** bandeja dedicada al seguimiento operativo (`abierto`, `pendiente`, `resuelto`), registro de notas, **aprobación/ajuste/rechazo HITL diferido** directamente dentro de cada ticket, historial de Inbox QR, compensaciones y bitácora JSONL.
 3. **Gestión de QR:** generador de código QR SVG real e imprimible (genérico del hotel o por habitación), detector de IP Wi-Fi local y URL configurable del servidor, junto con la vista móvil aislada para huéspedes en `/?portal=qr` con validación mínima de palabras (`MIN_WORD_COUNT = 3`).
 4. **Regresión Logística:** vista del clasificador base (*Clasificador en Vivo*, *Pipeline PLN*, *Métricas del Modelo* y *Lote CSV*).
@@ -148,10 +148,10 @@ Compilada en React + Vite + Tailwind CSS bajo paleta clara minimalista 60-30-10 
 
 ## 6. Pruebas Automatizadas, Escenarios Reproducibles y Auditoría
 
-El proyecto cuenta con **37 pruebas automatizadas** en `tests/` (`tests/test_api.py`, `tests/test_models.py`, `tests/test_nlp.py` y `tests/test_agent.py`):
+El proyecto cuenta con **38 pruebas automatizadas** en `tests/` (`tests/test_api.py`, `tests/test_models.py`, `tests/test_nlp.py` y `tests/test_agent.py`):
 
 ```bash
-# 1. Ejecutar las 37 pruebas completas (26 de PLN/ML + 11 del agente IA)
+# 1. Ejecutar las 38 pruebas completas (26 de PLN/ML + 12 del agente IA)
 python -m pytest tests/ -v
 
 # 2. Auditar coherencia entre sentix_pipeline.joblib, src/config.py y métricas
@@ -195,7 +195,7 @@ proyecto1/
 │   ├── nlp/                     # Normalización, tokenización, stopwords y lemas
 │   ├── models/                  # Entrenamiento, auditoría y benchmark
 │   └── agent/                   # Orquestador, Router, Tool Use, HITL, LLM y Store
-├── tests/                       # 37 pruebas automatizadas (Pytest)
+├── tests/                       # 38 pruebas automatizadas (Pytest)
 ├── .env.example                 # Plantilla pública de variables LLM
 ├── CONTRIBUCIONES.md            # Trazabilidad de aportes
 ├── Dockerfile                   # Empaquetado multi-etapa

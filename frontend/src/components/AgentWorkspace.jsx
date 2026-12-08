@@ -51,20 +51,32 @@ export default function AgentWorkspace({
   decisionLoading,
 }) {
   const [promptText, setPromptText] = useState("");
+  const [simulateMlFailure, setSimulateMlFailure] = useState(false);
   const [editedAmountUsd, setEditedAmountUsd] = useState("");
   const [reviewerNote, setReviewerNote] = useState("");
   const [deferCountdown, setDeferCountdown] = useState(AUTO_DEFER_SECONDS);
   const [autoDeferPaused, setAutoDeferPaused] = useState(false);
 
-  const activeCheckpoint =
+  const livePendingApprovals = operations?.pending_approvals || [];
+  const livePendingIds = new Set(
+    livePendingApprovals.map((cp) => cp.checkpoint_id),
+  );
+  const rawResultCheckpoint =
     agentResult?.status === "esperando_aprobacion" &&
     agentResult?.pending_checkpoint
       ? agentResult.pending_checkpoint
-      : (operations?.pending_approvals || [])[0] || null;
+      : null;
+  const isResultCheckpointStillPending = Boolean(
+    rawResultCheckpoint &&
+    (!operations || livePendingIds.has(rawResultCheckpoint.checkpoint_id)),
+  );
+  const activeCheckpoint = isResultCheckpointStillPending
+    ? rawResultCheckpoint
+    : livePendingApprovals[0] || null;
 
   const isCheckpointDeferred = Boolean(
     activeCheckpoint &&
-      deferredCheckpointIds.includes(activeCheckpoint.checkpoint_id)
+    deferredCheckpointIds.includes(activeCheckpoint.checkpoint_id),
   );
 
   useEffect(() => {
@@ -120,11 +132,12 @@ export default function AgentWorkspace({
       onShowFeedback?.({
         type: "warning",
         title: "Solicitud Requerida",
-        message: "Escribe una consulta operativa o instrucción para enviar al agente.",
+        message:
+          "Escribe una consulta operativa o instrucción para enviar al agente.",
       });
       return;
     }
-    await onRunAgent?.({ message: cleaned });
+    await onRunAgent?.({ message: cleaned, simulateMlFailure });
   };
 
   return (
@@ -313,7 +326,17 @@ export default function AgentWorkspace({
               />
             </div>
 
-            <div className="pt-2 border-t border-hairline flex items-center justify-end">
+            <div className="pt-2 border-t border-hairline flex items-center justify-between flex-wrap gap-3">
+              <label className="flex items-center gap-2 text-xs font-medium text-ink-muted cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simulateMlFailure}
+                  onChange={(e) => setSimulateMlFailure(e.target.checked)}
+                  className="rounded border-border-strong text-brand focus:ring-brand"
+                />
+                <span>Simular fallo ML </span>
+              </label>
+
               <button
                 type="button"
                 disabled={loading}
@@ -563,7 +586,8 @@ export default function AgentWorkspace({
               {agentResult.input_text && (
                 <div className="p-3 rounded-lg bg-subtle border border-hairline text-xs space-y-1">
                   <span className="text-[11px] font-semibold text-ink-muted block">
-                    Entrada recibida {agentResult.review_id ? `(${agentResult.review_id})` : ""}
+                    Entrada recibida{" "}
+                    {agentResult.review_id ? `(${agentResult.review_id})` : ""}
                   </span>
                   <p className="text-ink leading-relaxed">
                     {agentResult.input_text}
@@ -686,7 +710,10 @@ export default function AgentWorkspace({
                 Monitor de Flujo en Tiempo Real
               </h3>
               <p className="text-xs text-ink-muted max-w-md mx-auto leading-relaxed">
-                Envía una reseña desde el formulario QR del huésped o utiliza la consola del agente para observar en vivo el enrutamiento, la clasificación con Regresión Logística, el uso de herramientas y la traza paso a paso.
+                Envía una reseña desde el formulario QR del huésped o utiliza la
+                consola del agente para observar en vivo el enrutamiento, la
+                clasificación con Regresión Logística, el uso de herramientas y
+                la traza paso a paso.
               </p>
             </div>
           )}

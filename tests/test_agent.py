@@ -596,7 +596,8 @@ def test_ticket_status_lifecycle_and_deferred_hitl_resolution(isolated_agent_cli
     assert ops_after_dec["tickets"][0]["pending_checkpoint"] is None
     assert ops_after_dec["tickets"][0]["resolved_compensation"]["amount_usd"] == 25.0
     assert ops_after_dec["latest_execution"]["status"] == "completada"
-    assert len(ops_after_dec["executions"]) >= 2
+    assert ops_after_dec["latest_execution"]["pending_checkpoint"] is None
+    assert all(ex["status"] != "esperando_aprobacion" for ex in ops_after_dec["executions"])
 
     resolve_resp = client.patch(
         "/api/agent/tickets/TKT-001",
@@ -616,3 +617,56 @@ def test_ticket_status_lifecycle_and_deferred_hitl_resolution(isolated_agent_cli
     assert reopen_resp.status_code == 200
     assert reopen_resp.json()["status"] == "abierto"
     assert client.get("/api/agent/operations").json()["counts"]["open_tickets"] == 1
+
+
+def test_negative_subjective_review_without_incident_skips_ticket(isolated_agent_client):
+    client, _ = isolated_agent_client
+
+    def route_fn(_msg: str) -> dict[str, Any]:
+        return {
+            "route": "atencion_resena",
+            "confidence": 0.94,
+            "reason": "Reseña de huésped para clasificar.",
+        }
+
+    def complete_fn(messages: list[dict[str, Any]], _tools: list[dict[str, Any]]) -> LLMResponse:
+        tool_obs = _last_tool_payloads(messages)
+        if not tool_obs:
+            review_text = messages[0]["content"].split("Reseña/Mensaje:\n", 1)[-1]
+            return LLMResponse(
+                content="",
+                tool_calls=[
+                    ToolCallRequest(
+                        id="call_ml_neg",
+                        name="classify_hotel_review",
+                        arguments={"text": review_text},
+                    )
+                ],
+            )
+        return LLMResponse(
+            content=(
+                "Lamentamos que el hotel no haya sido de tu agrado general. "
+                "Valoramos tu opinión para seguir mejorando la experiencia."
+            )
+        )
+
+    app_state["agent_llm_client"] = ScriptedLLMClient(route_fn, complete_fn)
+
+    resp = client.post(
+        "/api/webhooks/review",
+        json={
+            "review_text": "No me gustó el hotel para nada, simplemente esperaba otro ambiente y no volvería.",
+            "room_number": "205",
+            "guest_name": "Elena",
+            "channel": "Portal QR Habitación",
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["inbox_item"]["sentiment_label"] == "Negativo"
+    agent = body["agent_result"]
+    assert agent["status"] == "completada"
+    assert agent["ml_classification"]["sentiment_label"] == "Negativo"
+    assert agent["created_ticket"] is None
+    assert agent["pending_checkpoint"] is None
+    assert client.get("/api/agent/operations").json()["counts"]["open_tickets"] == 0

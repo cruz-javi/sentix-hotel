@@ -391,8 +391,9 @@ def build_agent_tool_registry(context: SentixToolContext) -> RegistroHerramienta
         Herramienta(
             name="create_operational_ticket",
             description=(
-                "Crea un ticket operativo real en la bandeja del hotel ante una queja o falla "
-                "detectada en una reseña negativa. No la uses para reseñas positivas."
+                "Crea un ticket operativo real en la bandeja del hotel únicamente ante una falla, "
+                "avería, deficiencia concreta o incidente accionable para un área del hotel. "
+                "No la uses para reseñas positivas ni para simples opiniones negativas sin problema operativo concreto."
             ),
             func=create_operational_ticket,
             parameters={

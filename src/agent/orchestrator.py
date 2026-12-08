@@ -34,9 +34,10 @@ Reglas obligatorias:
 3. Si `is_borderline_polarity` es true, puedes llamar a `inspect_nlp_breakdown`.
 4. Si es POSITIVA: consulta `lookup_hotel_policy(topic="fidelizacion")`, agradece al huésped y no crees tickets ni compensaciones.
 5. Si es NEGATIVA:
-   - Agrupa en el mismo turno herramientas independientes cuando puedas (ej. `lookup_hotel_policy` + `create_operational_ticket`).
-   - Crea UN ticket operativo (`create_operational_ticket`).
-   - Si el huésped solicita compensación/bono/reembolso o reporta falla grave de habitación/higiene, llama OBLIGATORIAMENTE a `issue_guest_compensation` (nunca prometas solicitar aprobación solo en texto sin ejecutar esa herramienta)."""
+   - Distingue entre una **falla o incidente accionable** (aire acondicionado dañado, humedad, habitación sucia, sábanas manchadas, ruido por obras, falta de agua, demora en check-in, problema con alimentos, objeto perdido, etc.) y una **simple preferencia o mala calificación subjetiva sin incidente reparable** (ej. "no me gustó el estilo del hotel", "no cumplió mis expectativas", "el lugar no fue de mi agrado" sin señalar ningún desperfecto concreto).
+   - Solo si existe un incidente, avería o reclamo operativo concreto para un área del hotel, agrupa si conviene `lookup_hotel_policy` + `create_operational_ticket`. Si es únicamente una opinión o disgusto general sin falla accionable, **no abras ticket**; responde con empatía agradeciendo el comentario para mejora continua.
+   - Si el huésped solicita compensación/bono/reembolso o reporta falla grave de habitación/higiene, llama OBLIGATORIAMENTE a `issue_guest_compensation` (nunca prometas solicitar aprobación ni menciones montos en texto sin ejecutar esa herramienta).
+   - Nunca reveles ni prometas al huésped un monto interno de compensación cuando la solicitud deba esperar aprobación humana; limita la respuesta a confirmar la revisión de gerencia."""
 
 OPERATIONS_SPECIALIST_PROMPT = """Eres el Asistente Operativo Interno de Sentix Grand Hotel.
 Atiendes consultas de gerencia sobre tickets abiertos, reseñas registradas, compensaciones, políticas del hotel y rendimiento del modelo ML.
@@ -186,6 +187,7 @@ class AgentOrchestrator:
         input_text: str = "",
         room_number: str | None = None,
         guest_name: str | None = None,
+        resumed_from_checkpoint_id: str | None = None,
     ) -> AgentExecutionResult:
         self.store.append_audit_log(
             {
@@ -195,7 +197,7 @@ class AgentOrchestrator:
                 "route_confidence": result.route_confidence,
                 "review_id": result.review_id,
                 "ticket_id": (result.created_ticket or {}).get("ticket_id"),
-                "checkpoint_id": (result.pending_checkpoint or {}).get("checkpoint_id"),
+                "checkpoint_id": (result.pending_checkpoint or {}).get("checkpoint_id") or resumed_from_checkpoint_id,
                 "compensation_id": (result.resolved_compensation or {}).get("compensation_id"),
                 "llm_calls": result.llm_calls,
                 "total_latency_ms": result.total_latency_ms,
@@ -209,6 +211,7 @@ class AgentOrchestrator:
                 "input_text": input_text,
                 "room_number": room_number,
                 "guest_name": guest_name,
+                "resumed_from_checkpoint_id": resumed_from_checkpoint_id,
             }
         )
         return result
@@ -231,6 +234,7 @@ class AgentOrchestrator:
         ml_classification: dict[str, Any] | None = None,
         created_ticket: dict[str, Any] | None = None,
         resolved_compensation: dict[str, Any] | None = None,
+        resumed_from_checkpoint_id: str | None = None,
     ) -> AgentExecutionResult:
         registry = build_agent_tool_registry(tool_context)
         policy = PoliticaAprobacion(self.store)
@@ -282,6 +286,7 @@ class AgentOrchestrator:
                     input_text=input_text,
                     room_number=tool_context.active_room_number,
                     guest_name=guest_name,
+                    resumed_from_checkpoint_id=resumed_from_checkpoint_id,
                 )
 
             # Evaluamos qué herramientas son de ejecución segura vs. cuáles requieren pausa humana,
@@ -404,8 +409,8 @@ class AgentOrchestrator:
                 amount = pending_call.arguments.get("amount_usd")
                 comp_type = pending_call.arguments.get("compensation_type", "compensación")
                 pause_summary = (
-                    f"Ejecución pausada (Human in the Loop): se propone {comp_type} por "
-                    f"USD {amount} y requiere decisión de gerencia ({pending_reason})."
+                    f"Pausa gerencial (Human in the Loop): sugerencia interna de {comp_type} por "
+                    f"USD {amount} sujeta a revisión de gerencia ({pending_reason})."
                 )
                 return self._record_and_return(
                     AgentExecutionResult(
@@ -426,6 +431,7 @@ class AgentOrchestrator:
                     input_text=input_text,
                     room_number=tool_context.active_room_number,
                     guest_name=guest_name,
+                    resumed_from_checkpoint_id=resumed_from_checkpoint_id,
                 )
 
             # Sin pausa humana: adjuntamos las observaciones en el mismo orden de los tool_calls.
@@ -823,20 +829,49 @@ class AgentOrchestrator:
             confidence=float(checkpoint["route_confidence"]),
             reason=checkpoint["route_reason"],
         )
-        return self._run_specialist_loop(
-            client=client,
-            route_decision=route_decision,
-            system_prompt=checkpoint["system_prompt"],
-            allowed_tools=next_allowed_tools,
-            messages=messages,
-            tool_context=tool_context,
-            trace=trace,
-            calls_before=calls_before,
-            latency_before=latency_before,
-            source_channel=f"Reanudación HITL ({checkpoint_status})",
-            input_text=str(checkpoint.get("input_text") or ""),
-            guest_name=checkpoint.get("guest_name"),
-            ml_classification=checkpoint.get("ml_classification"),
-            created_ticket=checkpoint.get("created_ticket"),
-            resolved_compensation=resolved_compensation,
-        )
+        try:
+            return self._run_specialist_loop(
+                client=client,
+                route_decision=route_decision,
+                system_prompt=checkpoint["system_prompt"],
+                allowed_tools=next_allowed_tools,
+                messages=messages,
+                tool_context=tool_context,
+                trace=trace,
+                calls_before=calls_before,
+                latency_before=latency_before,
+                source_channel=f"Reanudación HITL ({checkpoint_status})",
+                input_text=str(checkpoint.get("input_text") or ""),
+                guest_name=checkpoint.get("guest_name"),
+                ml_classification=checkpoint.get("ml_classification"),
+                created_ticket=checkpoint.get("created_ticket"),
+                resolved_compensation=resolved_compensation,
+                resumed_from_checkpoint_id=checkpoint_id,
+            )
+        except LLMClientError:
+            fallback_text = (
+                f"Decisión gerencial registrada ({checkpoint_status}) sobre {checkpoint_id}."
+                if resolved_compensation is None
+                else f"Decisión gerencial registrada ({checkpoint_status}): {resolved_compensation.get('compensation_id')} por USD {resolved_compensation.get('amount_usd')}."
+            )
+            return self._record_and_return(
+                AgentExecutionResult(
+                    status="completada",
+                    response_text=fallback_text,
+                    route=route_decision.route,
+                    route_confidence=route_decision.confidence,
+                    route_reason=route_decision.reason,
+                    ml_classification=checkpoint.get("ml_classification"),
+                    created_ticket=checkpoint.get("created_ticket"),
+                    resolved_compensation=resolved_compensation,
+                    review_id=review_id,
+                    trace=trace,
+                    llm_calls=client.usage.calls - calls_before,
+                    total_latency_ms=round(client.usage.total_latency_ms - latency_before, 2),
+                ),
+                source=f"Reanudación HITL ({checkpoint_status})",
+                input_text=str(checkpoint.get("input_text") or ""),
+                room_number=room_number,
+                guest_name=checkpoint.get("guest_name"),
+                resumed_from_checkpoint_id=checkpoint_id,
+            )

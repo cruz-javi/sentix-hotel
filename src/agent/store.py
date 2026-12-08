@@ -289,6 +289,14 @@ class HotelOperationsStore:
                             ticket["resolved_compensation"] = updates["resolved_compensation"]
                         break
 
+                for execution in state.get("executions") or []:
+                    cp = execution.get("pending_checkpoint") or {}
+                    if cp.get("checkpoint_id") == checkpoint_id:
+                        execution["status"] = "completada"
+                        execution["pending_checkpoint"] = None
+                        if updates.get("resolved_compensation"):
+                            execution["resolved_compensation"] = updates["resolved_compensation"]
+
             self._write_state(state)
             return existing
 
@@ -309,6 +317,19 @@ class HotelOperationsStore:
         with self._lock:
             state = self._read_state()
             executions = list(state.get("executions") or [])
+            resumed_cp_id = execution_data.get("resumed_from_checkpoint_id")
+            if resumed_cp_id:
+                executions = [
+                    ex
+                    for ex in executions
+                    if (ex.get("pending_checkpoint") or {}).get("checkpoint_id") != resumed_cp_id
+                    and not (
+                        ex.get("status") == "esperando_aprobacion"
+                        and execution_data.get("review_id")
+                        and ex.get("review_id") == execution_data.get("review_id")
+                    )
+                ]
+
             record = {
                 "execution_id": execution_data.get("execution_id") or f"EXE-{uuid.uuid4().hex[:8].upper()}",
                 "timestamp": _utc_now_iso(),

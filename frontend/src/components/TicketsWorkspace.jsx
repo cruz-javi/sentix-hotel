@@ -764,22 +764,49 @@ export default function TicketsWorkspace({
             </div>
           ) : (
             <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
-              {operations.audit_logs.map((entry, idx) => (
-                <div
-                  key={`${entry.timestamp}-${idx}`}
-                  style={{ "--sx-delay": `${Math.min(idx * 25, 160)}ms` }}
-                  className="sx-stagger-item p-3 rounded-lg bg-canvas border border-hairline text-[11px] font-mono flex flex-wrap items-center justify-between gap-2"
-                >
-                  <span className="flex items-center gap-1.5 text-ink-muted">
-                    <Clock className="w-3 h-3" />
-                    {entry.timestamp} · ruta={entry.route}
-                  </span>
-                  <span className="text-ink-muted">
-                    calls={entry.llm_calls} · {entry.total_latency_ms} ms ·{" "}
-                    <strong className="text-ink">{entry.status}</strong>
-                  </span>
-                </div>
-              ))}
+              {(() => {
+                const livePendingCpIds = new Set(
+                  (operations?.pending_approvals || []).map((cp) => cp.checkpoint_id)
+                );
+                return operations.audit_logs.map((entry, idx) => {
+                  const isWaitingEntry = entry.status === "esperando_aprobacion";
+                  const wasResolvedLater =
+                    isWaitingEntry &&
+                    entry.checkpoint_id &&
+                    !livePendingCpIds.has(entry.checkpoint_id);
+                  const refCode =
+                    entry.review_id || entry.ticket_id || entry.checkpoint_id || "sistema";
+
+                  return (
+                    <div
+                      key={`${entry.timestamp}-${idx}`}
+                      style={{ "--sx-delay": `${Math.min(idx * 25, 160)}ms` }}
+                      className="sx-stagger-item p-3 rounded-lg bg-canvas border border-hairline text-[11px] font-mono flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <span className="flex items-center gap-1.5 text-ink-muted">
+                        <Clock className="w-3 h-3" />
+                        {entry.timestamp} · {refCode} · ruta={entry.route}
+                      </span>
+                      <span className="text-ink-muted">
+                        calls={entry.llm_calls} · {entry.total_latency_ms} ms ·{" "}
+                        <strong
+                          className={
+                            wasResolvedLater
+                              ? "text-[#065F46]"
+                              : isWaitingEntry
+                                ? "text-[#78350F]"
+                                : "text-ink"
+                          }
+                        >
+                          {wasResolvedLater
+                            ? "esperando_aprobacion (resuelto)"
+                            : entry.status}
+                        </strong>
+                      </span>
+                    </div>
+                  );
+                });
+              })()}
             </div>
           )}
         </div>
