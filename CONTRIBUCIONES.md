@@ -40,6 +40,19 @@ Este documento registra formalmente la división de tareas y la contribución co
 
 ---
 
-## 2. Declaración de Compromiso y Honestidad Académica
+## 2. Incremento Individual · Agente Operativo Sentix-Hotel Ops (Proyecto Final)
+
+* **Versión base del proyecto:** commit `dd0a3f2` (pipeline **Clasificador Regresión Logística Sentix-Hotel**, API REST en FastAPI y Frontend React).
+* **Autor del incremento agéntico:** Javier Cruz (rama `dev`, verificable en `git log`).
+* **Aportes y Tareas:**
+  * Implementación del cliente LLM con respaldo automático Groq -> NVIDIA NIM (`src/agent/llm_client.py`), almacén operativo y checkpoints (`src/agent/store.py`) y catálogo de políticas (`data/hotel_policies.json`).
+  * Implementación de los **3 patrones agénticos** sin frameworks externos: **Patrón 1 · Tool Use** (`src/agent/tools.py` integrado con `models/sentix_pipeline.joblib`), **Patrón 7 · Router y Especialistas** (`src/agent/router.py`) y **Patrón 9 · Human in the Loop** (`src/agent/approval.py` y `src/agent/orchestrator.py`).
+  * Exposición de webhook QR y endpoints operativos (`/api/webhooks/review`, `/api/agent/run`, `/api/agent/decision`, `/api/agent/tickets/{ticket_id}`, `/api/agent/operations`, `/api/agent/reset`, `/api/network-info` en `api/`).
+  * Desarrollo de las vistas operativas en `frontend/`: **Flujo en Vivo** (`AgentWorkspace.jsx`), **Gestión de Tickets** (`TicketsWorkspace.jsx`), **Gestión de QR** (`GuestQrPortal.jsx`) y formulario móvil para huéspedes (`MobileGuestView.jsx` en `/?portal=qr`).
+  * Suite de **12 pruebas reproducibles** del agente (`tests/test_agent.py`) e informe técnico con diagrama de flujo y matriz de pruebas (`docs/presentaciones/informe_agente_ia.{md,pdf}`).
+
+---
+
+## 3. Declaración de Compromiso y Honestidad Académica
 
 Todos los integrantes del equipo participaron activamente en el diseño, desarrollo, pruebas y documentación del sistema. Cada miembro comprende la totalidad del flujo de datos, desde la entrada de texto crudo en el frontend hasta la predicción matemática del modelo en el backend.

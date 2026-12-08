@@ -1,47 +1,77 @@
 # Informe Técnico: Agente Operativo Sentix-Hotel Ops
-**Autor:** Javier Cruz | **Asignatura:** Tópicos y Programación Avanzada | **Base ML:** Sentix-Hotel (`models/sentix_pipeline.joblib`, commit `dd0a3f2`)
 
-## 1. Caso de Uso, Integración y Decisiones de Ejecución
-**Sentix-Hotel Ops** extiende el clasificador de polaridad de reseñas hoteleras del primer parcial (**Sentix-Hotel**, `LogisticRegression` + TF-IDF `(1, 2)`, `95,75 %` de exactitud y `0,9575` de F1 Macro) convirtiéndolo en un agente operativo de calidad y recuperación de huéspedes dentro del mismo dominio hotelero. La solución evita delegar al modelo de lenguaje tareas que deben permanecer deterministas: el modelo de lenguaje toma decisiones de enrutamiento, selección de herramientas y redacción de respuesta, mientras que la clasificación de sentimiento se ejecuta obligatoriamente sobre el artefacto real del primer parcial y la autorización financiera se gobierna en código Python fuera del *prompt*.
+**Autor:** Javier Cruz | **Asignatura:** Tópicos y Programación Avanzada | **Modelo Base:** Clasificador Regresión Logística Sentix-Hotel (`commit dd0a3f2`)
 
-| Dimensión | Decisión Técnica Implementada | Evidencia en Código |
+---
+
+## 1. Caso de Uso y Decisiones de Implementación
+
+**Sentix-Hotel Ops** extiende el clasificador de sentimiento hotelero (**Regresión Logística + TF-IDF `(1, 2)`**, `95,75 %` de exactitud y `0,9575` de F1 Macro) hacia un agente operativo de calidad hotelera. El modelo de lenguaje decide ruta, herramientas y respuesta, mientras la clasificación recae exclusivamente en `models/sentix_pipeline.joblib` y las reglas financieras en código Python determinista.
+
+| Dimensión | Decisión Implementada | Ubicación |
 | :--- | :--- | :--- |
-| **Caso de uso y canales** | Separación realista entre **Canal Huésped (`Portal Huésped (QR)`, `POST /api/webhooks/review`)** para ingreso de reseñas por habitación y **Canal Gerencia (`Asistente Operativo`, `POST /api/agent/run`, `POST /api/agent/decision`)** para consultas operativas y control humano. | `frontend/src/App.jsx`, `GuestQrPortal.jsx`, `AgentWorkspace.jsx`, `api/main.py` |
-| **Reutilización del servicio ML** | El agente nunca infiere polaridad por intuición del LLM: la herramienta **`classify_hotel_review`** invoca en memoria **`models/sentix_pipeline.joblib`** e incorpora la etiqueta real (`Positivo`/`Negativo`), probabilidades e indicador limítrofe (`inspect_nlp_breakdown` sobre `TextPreprocessor`). Si el servicio ML falla (`is_error=True`), detiene la ejecución sin emitir tickets ni compensaciones. | `src/agent/tools.py`, `src/config.py` |
-| **Decisión del LLM en ejecución** | `ClienteLLM` consulta por HTTP OpenAI-compatible a **`openai/gpt-oss-120b`** (Groq) con respaldo automático en **`nvidia/nemotron-3.5-super-vl-120b-a12b`** (NVIDIA NIM) ante cuotas HTTP `429` o fallos `5xx`. En ejecución decide si pide aclaración, qué herramientas permitidas invocar y cuándo cerrar la respuesta. | `src/agent/llm_client.py`, `src/agent/orchestrator.py` |
-| **Límites operativos y registro** | Valida **`MIN_WORD_COUNT = 3`** palabras y **`MAX_TEXT_LENGTH = 5000`** caracteres; exige confianza mínima **`DEFAULT_ROUTER_THRESHOLD = 0,60`**; acota el ciclo a **`DEFAULT_MAX_STEPS = 5`** pasos; restringe compensaciones autónomas a **`USD 15,00`** (`data/hotel_policies.json`); y registra ruta, herramientas, salidas, errores y decisiones en **`TraceEvent`**, `data/runtime/operations_store.json` y `data/runtime/audit_log.jsonl`. | `src/config.py`, `api/schemas.py`, `src/agent/approval.py`, `src/agent/store.py` |
+| **Canales de uso** | **Canal Huésped** (`/?portal=qr` desde **Gestión de QR**, `POST /api/webhooks/review`; oculta montos internos al huésped ante pausas HITL) y **Canal Gerencia** (**Flujo en Vivo**, **Gestión de Tickets**, `POST /api/agent/run`, `POST /api/agent/decision`, `PATCH /api/agent/tickets/{id}`). | `App.jsx`, `AgentWorkspace.jsx`, `TicketsWorkspace.jsx`, `MobileGuestView.jsx`, `api/main.py` |
+| **Servicio ML real** | `classify_hotel_review` ejecuta en memoria `sentix_pipeline.joblib`. Si falla (`is_error=True`), detiene el ciclo en estado `error` sin inventar polaridad ni abrir tickets. | `src/agent/tools.py`, `src/config.py` |
+| **Criterio de tickets y LLM** | `ClienteLLM` usa `openai/gpt-oss-120b` (Groq) con respaldo automático a `nvidia/nemotron-3.5-super-vl-120b-a12b` (NVIDIA NIM) ante HTTP `429` o error `5xx`. En reseñas negativas solo abre ticket ante una falla accionable, evitando tickets por opiniones subjetivas generales. | `src/agent/llm_client.py`, `src/agent/orchestrator.py`, `src/agent/tools.py` |
+| **Límites y auditoría** | Valida `3` palabras mínimas (`MIN_WORD_COUNT`) y `5000` caracteres (`MAX_TEXT_LENGTH`), umbral de enrutamiento `0,60`, tope de `5` pasos, límite autónomo de `USD 15,00` y registro en `operations_store.json` y `audit_log.jsonl`. | `src/config.py`, `api/schemas.py`, `src/agent/approval.py`, `src/agent/store.py` |
 
-## 2. Flujo de Ejecución y Puntos de Decisión
-`AgentOrchestrator` ejecuta un flujo secuencial acotado donde cada bifurcación queda registrada en la traza antes de emitir cualquier efecto lateral sobre la operación del hotel.
+---
 
-| Etapa | Fase del Flujo | Regla o Condición de Decisión | Salida / Estado Resultante |
-| :---: | :--- | :--- | :--- |
-| **1** | **Validación temprana** | Verifica longitud `<= 5000` y conteo `>= 3` palabras de forma determinista previa al LLM. | Si `< 3` palabras retorna **`aclaracion_requerida`** sin llamadas LLM. |
-| **2** | **Enrutamiento (`Enrutador`)** | Clasifica la entrada con esquema `RouteDecision` en 4 rutas cerradas y valida confianza `>= 0,60`. | Si es **`fuera_de_alcance`** rechaza cortésmente; si es **`aclaracion`** o confianza `< 0,60` retorna **`aclaracion_requerida`**. |
-| **3** | **Despacho al especialista** | Segrega permisos de herramientas: **`atencion_resena`** habilita ML, políticas, tickets y bonos; **`consulta_operativa`** solo lectura operativa y políticas. | Inicia ciclo acotado a un máximo de **`5`** iteraciones. |
-| **4** | **Ejecución de herramientas** | En **`atencion_resena`** exige **`classify_hotel_review`** sobre `sentix_pipeline.joblib`. Si retorna `is_error=True`, aborta inmediatamente. | Ante fallo ML finaliza en **`error`** sin crear tickets ni bonos. Si es `Positivo`, consulta fidelización y concluye. |
-| **5** | **Política determinista HITL** | Si es `Negativo`, registra ticket operativo y evalúa compensación en **`PoliticaAprobacion`** (`hotel_policies.json`). | Si monto `> USD 15,00`, tipo es `reembolso` o existe rechazo previo, guarda checkpoint **`CHK-*`** y pausa (**`esperando_aprobacion`**). |
-| **6** | **Resolución humana y traza** | Gerencia aprueba, corrige el monto o rechaza vía `POST /api/agent/decision`. Tras rechazo se retira `issue_guest_compensation` del especialista. | Registra evento **`decision_humana`**, reanuda redacción final (**`completada`**) y persiste estado y bitácora JSONL. |
+## 2. Flujo de Ejecución y Patrones Agénticos Elegidos
 
-## 3. Patrones de Diseño Agéntico Elegidos
-De los nueve patrones estudiados en la asignatura, se implementaron **tres patrones complementarios** directamente en Python y Pydantic v2 sin frameworks externos de caja negra, priorizando explicabilidad y control determinista sobre acciones críticas.
+```mermaid
+flowchart TD
+    IN["Solicitud: Formulario QR o Consola Gerencia"] --> VAL["Validacion (>= 3 palabras) y Enrutador LLM (umbral 0,60)"]
 
-| Patrón Elegido | Justificación Técnica de la Elección | Intervención Exacta en el Código |
+    subgraph P7["Patron 7 · Router y especialistas"]
+        VAL -->|"atencion_resena"| R1["Especialista de Calidad"]
+        VAL -->|"consulta_operativa"| R2["Especialista Operativo (sin ML)"]
+        VAL -->|"aclaracion (< 0,60)"| R3["aclaracion_requerida"]
+        VAL -->|"fuera_de_alcance"| R4["Rechazo limpio (0 herram.)"]
+    end
+
+    subgraph P1["Patron 1 · Tool use"]
+        R1 --> ML["classify_hotel_review (Regresion Logistica real)"]
+        ML -->|"Falla concreta"| TKT["create_operational_ticket (TKT-*)"]
+        ML -->|"Positivo u opinion sin falla"| OK["Cierre empatico sin ticket"]
+        ML -->|"is_error = True"| ERR["Estado error (sin tickets)"]
+        R2 --> OPS["get_operations_summary + lookup_hotel_policy"]
+    end
+
+    subgraph P9["Patron 9 · Human in the loop"]
+        TKT --> POL{"PoliticaAprobacion en Python"}
+        POL -->|"<= USD 15 sin rechazo previo"| EXE["Notificar y registrar"]
+        POL -->|"> USD 15, reembolso o rechazo previo"| CHK["Pausa durable CHK-* -> Flujo en Vivo o Tickets (25 s / Resolver luego)"]
+    end
+
+    OK --> FIN["Respuesta, estado operativo y audit_log.jsonl"]
+    OPS --> FIN
+    EXE --> FIN
+    CHK --> FIN
+```
+
+*Figura 1. Flujo de decisión y coordinación de los tres patrones implementados.*
+
+| Patrón Elegido | Por qué se eligió | Dónde interviene |
 | :--- | :--- | :--- |
-| **Patrón 1 · Tool use** | Evita respuestas puramente generativas conectando al agente con el clasificador real del primer parcial, el desglose morfológico PLN, las políticas oficiales y el almacén operativo mediante contratos JSON Schema estrictos y aislamiento seguro de fallos (`is_error=True`). | **`src/agent/tools.py`** (`Herramienta`, `RegistroHerramientas`, `SentixToolContext` con 6 herramientas registradas) y **`src/agent/orchestrator.py`** (despacho controlado de llamadas y captura de errores en traza). |
-| **Patrón 7 · Router y especialistas** | Impide que consultas gerenciales, entradas vagas o peticiones ajenas al hotel ejecuten el pipeline de clasificación de reseñas o accedan a creación de tickets y compensaciones, aplicando además un umbral duro (`0,60`) para no actuar por conjetura. | **`src/agent/router.py`** (`Enrutador`, modelo Pydantic `RouteDecision` sobre 4 rutas cerradas) y **`src/agent/orchestrator.py`** (asignación de catálogos segregados `REVIEW_SPECIALIST_TOOLS` y `OPERATIONS_SPECIALIST_TOOLS`). |
-| **Patrón 9 · Human in the loop** | En operaciones hoteleras resulta riesgoso permitir erogaciones económicas autónomas desde un *prompt*. La regla financiera reside en código Python determinista fuera del LLM y contempla prevención anti-evasión (`_has_prior_rejection` y exclusión de la herramienta de bono tras un rechazo gerencial). | **`src/agent/approval.py`** (`PoliticaAprobacion`, `ApprovalLevel` sobre `data/hotel_policies.json`), **`src/agent/store.py`** (checkpoints `CHK-*`), **`src/agent/orchestrator.py`** (`resolve_pending_action`), `POST /api/agent/decision` y panel HITL en `AgentWorkspace.jsx`. |
+| **Patrón 1 · Tool use** | Conecta al agente con el **Clasificador Regresión Logística**, el desglose PLN, las políticas del hotel y los tickets mediante JSON Schema estrictos y aislamiento de errores (`is_error=True`). | `src/agent/tools.py` (6 herramientas) y `src/agent/orchestrator.py`. |
+| **Patrón 7 · Router y especialistas** | Separa reseñas, consultas gerenciales, pedidos vagos (`< 0,60`) y temas fuera de alcance, restringiendo qué herramientas ve cada especialista. | `src/agent/router.py` (`Enrutador`, `RouteDecision`) y `src/agent/orchestrator.py`. |
+| **Patrón 9 · Human in the loop** | Mantiene el control financiero en código Python determinista con pausa durable (`CHK-*`), resolución inmediata o diferida (`Resolver luego` / `25 s` hacia **Gestión de Tickets**) y bloqueo anti-evasión (`_has_prior_rejection`). | `src/agent/approval.py`, `src/agent/store.py`, `POST /api/agent/decision`, `AgentWorkspace.jsx` y `TicketsWorkspace.jsx`. |
 
-## 4. Matriz de Pruebas Reproducibles (`tests/test_agent.py`)
-Las pruebas automatizadas verifican el comportamiento completo utilizando el artefacto real **`models/sentix_pipeline.joblib`** sobre almacenes temporales aislados junto con un doble determinista (**`ScriptedLLMClient`**) y **`httpx.MockTransport`**, garantizando reproducibilidad sin depender de disponibilidad de red o cuotas externas (al ejecutar `python -m pytest tests/ -v` se aprueban **35 pruebas**: 26 del primer parcial y 9 del incremento agéntico).
+---
 
-| Caso / Escenario | Entrada | Resultado Esperado | Resultado Observado | Registro de Ejecución |
+## 3. Pruebas Reproducibles (`tests/test_agent.py`)
+
+La suite ejecutada con `python -m pytest tests/ -v` aprueba **38 pruebas** (26 de PLN/ML y 12 del agente IA con `models/sentix_pipeline.joblib` real, `ScriptedLLMClient` y `httpx.MockTransport`).
+
+| Caso | Entrada | Resultado Esperado | Resultado Observado | Registro de Ejecución |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. Solicitud válida con modelo del 1er parcial** (`test_case1_valid_positive_review_via_qr_uses_first_partial_model`) | Reseña QR (Hab. 210, Lucía): *"Excelente estadía, la habitación estaba impecable, personal muy atento y el desayuno delicioso."* | Clasificar con el modelo ML real (`Positivo`), consultar política de fidelización y responder sin emitir tickets ni pausas. | Estado **`completada`**; polaridad **`Positivo`** (`probability_positive > 0.5`); `created_ticket = None`; `pending_checkpoint = None`. | Ruta `atencion_resena` -> **`classify_hotel_review`** -> **`lookup_hotel_policy("fidelizacion")`** -> respuesta final. |
-| **2A. Queja severa con pausa y ajuste HITL** (`test_case2a_severe_complaint_triggers_hitl_pause_and_amount_correction`) | Reseña QR (Hab. 304, Carlos): *"La habitación 304 tenía humedad, sábanas manchadas y el aire no funcionaba; pido bono de 50 dólares."* | Clasificar `Negativo`, crear ticket en mantenimiento y pausar en checkpoint humano por exceder `USD 15,00` hasta ajuste/aprobación de gerencia. | Pausa en **`esperando_aprobacion`** con `TKT-001` (`Mantenimiento`) y `CHK-*`; tras corrección gerencial a `USD 30,00`, finaliza en **`completada`** con **`CMP-001`** (`aprobada`). | Ruta `atencion_resena` -> **`classify_hotel_review`** (`Negativo`) -> **`create_operational_ticket`** -> pausa HITL en `issue_guest_compensation` -> evento **`decision_humana`** -> cierre. |
-| **2B. Ruta alternativa sin modelo ML** (`test_case2b_operational_query_uses_alternate_route_without_ml`) | Consulta en consola: *"¿Qué tickets operativos tenemos abiertos y cuál es la política de compensaciones?"* | Derivar a ruta alternativa operativa sin exponer ni invocar el modelo ML del primer parcial, consultando datos y reglas reales. | Estado **`completada`**; `route = "consulta_operativa"`; `ml_classification = None`; respuesta con conteos reales y política vigente. | Ruta `consulta_operativa` (verificada exclusión de `classify_hotel_review`) -> **`get_operations_summary`** + **`lookup_hotel_policy("compensaciones")`**. |
-| **2C. Rechazo HITL y bloqueo anti-evasión** (`test_case2_hitl_rejection_records_state_and_blocks_future_bypass`) | Reembolso de `USD 45,00` en Hab. 405 rechazado por gerencia; evaluación posterior de cortesía por `USD 10,00`. | Registrar rechazo y bloquear que futuros intentos con montos menores (`<= USD 15,00`) evadan aprobación humana. | Reanudación termina en **`completada`** con compensación **`rechazada`**; **`PoliticaAprobacion.evaluate()`** impone `ApprovalLevel.APPROVE` ante `USD 10,00`. | Ruta `atencion_resena` -> pausa en **`issue_guest_compensation`** -> evento **`decision_humana`** (`rechazada`) retirando la herramienta de compensación. |
-| **3. Solicitud incompleta** (`test_case3_incomplete_requests_require_clarification`) | **A:** *"ayuda hotel"* (`< 3` palabras). **B:** *"Revisa la queja del huésped por favor"* (confianza `0,42`). | Detener sin conjeturar ni invocar herramientas y solicitar información adicional al usuario. | Ambos devuelven **`status = "aclaracion_requerida"`** y **`route = "aclaracion"`** (A con `0` llamadas LLM; B con `1` llamada en enrutador). | Corte determinista (A) / evento de enrutamiento bajo umbral `0,60` (B) -> finalización inmediata sin herramientas. |
-| **4. Solicitud fuera de alcance** (`test_case4_out_of_scope_request_is_rejected_cleanly`) | Mensaje: *"Dame una receta paso a paso para hacer lasaña"*. | Detectar solicitud ajena al dominio hotelero, rechazar con claridad y no activar herramientas. | **`status = "fuera_de_alcance"`**, **`route = "fuera_de_alcance"`**, `llm_calls = 1` y mensaje indicando el alcance hotelero del agente. | Evento de enrutamiento (`fuera_de_alcance`, confianza `0,99`) -> terminación directa sin especialistas. |
-| **5. Fallo del servicio de predicción ML** (`test_case5_ml_service_failure_is_captured_in_trace_without_guessing`) | Reseña QR (Hab. 108): *"El servicio fue terrible y la habitación estaba sucia, no volvería nunca."* con `simulate_ml_failure = True`. | Capturar el fallo ML en la traza y comunicar indisponibilidad al usuario sin inventar sentimiento ni abrir tickets. | **`status = "error"`**, `ml_classification = None`, `created_ticket = None` y mensaje explícito sobre falla del clasificador ML. | Ruta `atencion_resena` -> **`classify_hotel_review`** genera evento de herramienta con **`is_error = True`** -> parada controlada. |
-| **Resiliencia · Failover HTTP 429** (`test_llm_client_automatic_failover_on_rate_limit`) | Respuesta HTTP `429` simulada en el proveedor primario mediante `httpx.MockTransport`. | Conmutar de forma transparente hacia el endpoint de respaldo sin fallar la solicitud. | Respuesta completada utilizando **`nvidia/nemotron-3.5-super-vl-120b-a12b`** en 2 peticiones totales registradas en `usage.by_model`. | Registro de conmutación en `ClienteLLM.completar()` tras HTTP `429` del primario hacia URL de respaldo. |
+| **1. Válida con modelo ML** | QR (Hab. 210): *"Excelente estadía, habitación impecable, personal atento y desayuno delicioso."* | Clasificar `Positivo`, consultar fidelización y cerrar sin ticket. | Estado `completada`, `Positivo`, `created_ticket = None`. | `atencion_resena` -> `classify_hotel_review` -> `lookup_hotel_policy`. |
+| **1B. Negativa subjetiva sin falla** | QR (Hab. 205): *"No me gustó el hotel para nada, esperaba otro ambiente."* | Clasificar `Negativo` y responder sin abrir ticket operativo. | `Negativo`, `created_ticket = None`, `open_tickets = 0`. | `atencion_resena` -> `classify_hotel_review` -> cierre sin ticket. |
+| **2A. Queja + HITL + ciclo de tickets** | QR (Hab. 304/308) por humedad/aire roto y bono `USD 50`; `PATCH` de ticket. | Abrir ticket, pausar `CHK-*`, aprobar/ajustar y actualizar estado. | Pausa `esperando_aprobacion` -> ajuste USD -> `completada` sin estados en espera; estado `pendiente` / `resuelto` / `abierto`. | `classify_hotel_review` -> `create_operational_ticket` -> `CHK-*` -> `decision_humana` -> `ticket_status`. |
+| **2B. Ruta alternativa sin ML** | Consola: *"¿Qué tickets operativos tenemos abiertos y cuál es la política de compensaciones?"* | Consultar operación y reglas sin invocar el modelo ML. | `route = "consulta_operativa"`, `ml_classification = None`, estado `completada`. | `consulta_operativa` -> `get_operations_summary` + `lookup_hotel_policy`. |
+| **2C. Rechazo HITL anti-evasión** | Reembolso `USD 45` rechazado (Hab. 405); nuevo intento por `USD 10`. | Bloquear fragmentación tras rechazo previo. | Estado `completada` (`rechazada`); `PoliticaAprobacion` exige `APPROVE` ante `USD 10`. | Pausa -> `decision_humana` (`rechazada`) -> retira `issue_guest_compensation`. |
+| **3. Incompleta y corte QR** | Consola: *"ayuda hotel"* / *"Revisa la queja del huésped por favor"*. QR: `"Hola"`. | Pedir aclaración sin herramientas; rechazar `< 3` pal. en QR. | Consola: `aclaracion_requerida` (`0` y `1` llamadas LLM). QR: HTTP `422`. | Validación temprana / umbral `0,60` / `WebhookReviewRequest`. |
+| **4. Fuera de alcance** | Consola: *"Dame una receta paso a paso para hacer lasaña"*. | Rechazar limpiamente sin activar herramientas. | `status = "fuera_de_alcance"`, `llm_calls = 1`. | `Enrutador` (`fuera_de_alcance`) -> respuesta directa. |
+| **5. Fallo del servicio ML** | Reseña con `simulate_ml_failure = True`. | Capturar fallo sin inventar sentimiento ni crear tickets. | `status = "error"`, `ml_classification = None`, `created_ticket = None`. | `classify_hotel_review` -> evento con `is_error = True`. |
+| **Failover LLM (HTTP 429)** | Primario simulado con HTTP `429` vía `httpx.MockTransport`. | Conmutar al endpoint de respaldo NVIDIA NIM. | Respuesta completada con `nvidia/nemotron-3.5-super-vl-120b-a12b`. | Registro de respaldo en `ClienteLLM.completar()`. |

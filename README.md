@@ -16,6 +16,7 @@ Los entregables documentales se encuentran organizados en [`docs/presentaciones/
 * **Informe Técnico del Agente IA (PDF):** [`docs/presentaciones/informe_agente_ia.pdf`](docs/presentaciones/informe_agente_ia.pdf) (Versión maquetada para evaluación).
 * **Informe Técnico de Clasificación PLN/ML:** [`docs/presentaciones/informe_tecnico.md`](docs/presentaciones/informe_tecnico.md) (Problema, EDA, decisiones de PLN, comparativa de modelos y arquitectura del clasificador).
 * **Diapositivas Interactivas:** [`docs/presentaciones/diapositivas_presentacion.html`](docs/presentaciones/diapositivas_presentacion.html) y [`docs/presentaciones/Sentix-Hotel · Presentación.pdf`](docs/presentaciones/Sentix-Hotel%20%C2%B7%20Presentaci%C3%B3n.pdf).
+* **Pitch Ejecutivo del Agente (PowerPoint):** [`docs/presentaciones/Sentix_Hotel_Ops.pptx`](docs/presentaciones/Sentix_Hotel_Ops.pptx) (6 diapositivas con notas para defensa oral de 2 minutos).
 * **Guía Práctica de Pruebas por Canal (QR vs Consola):** [`docs/outputs/guia_pruebas_agente_ia.md`](docs/outputs/guia_pruebas_agente_ia.md) (Criterios de entrada y 2 ejemplos listos para probar por caso).
 * **Registro de Aportes:** [`CONTRIBUCIONES.md`](CONTRIBUCIONES.md)
 * **Notebook de EDA y Experimentos:** [`notebooks/01_eda_exploratorio.ipynb`](notebooks/01_eda_exploratorio.ipynb)
@@ -181,6 +182,7 @@ proyecto1/
 ├── docs/
 │   ├── outputs/                 # Análisis y guía práctica de casos (QR vs Consola)
 │   └── presentaciones/          # Informes técnicos y diapositivas del proyecto
+│       ├── Sentix_Hotel_Ops.pptx
 │       ├── informe_agente_ia.md
 │       ├── informe_agente_ia.pdf
 │       ├── informe_tecnico.md
