@@ -280,5 +280,7 @@ class OperationsSummaryResponse(BaseModel):
     tickets: List[Dict[str, Any]]
     compensations: List[Dict[str, Any]]
     pending_approvals: List[Dict[str, Any]]
+    executions: List[Dict[str, Any]] = Field(default_factory=list)
+    latest_execution: Optional[Dict[str, Any]] = None
     audit_logs: List[Dict[str, Any]]
     policies: Dict[str, Any]

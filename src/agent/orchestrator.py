@@ -178,7 +178,15 @@ class AgentOrchestrator:
             reviewed_by=reviewed_by,
         )
 
-    def _record_and_return(self, result: AgentExecutionResult, source: str) -> AgentExecutionResult:
+    def _record_and_return(
+        self,
+        result: AgentExecutionResult,
+        source: str,
+        *,
+        input_text: str = "",
+        room_number: str | None = None,
+        guest_name: str | None = None,
+    ) -> AgentExecutionResult:
         self.store.append_audit_log(
             {
                 "source": source,
@@ -192,6 +200,15 @@ class AgentOrchestrator:
                 "llm_calls": result.llm_calls,
                 "total_latency_ms": result.total_latency_ms,
                 "steps_count": len(result.trace),
+            }
+        )
+        self.store.save_execution(
+            {
+                **result.to_dict(),
+                "source_channel": source,
+                "input_text": input_text,
+                "room_number": room_number,
+                "guest_name": guest_name,
             }
         )
         return result
@@ -209,6 +226,8 @@ class AgentOrchestrator:
         calls_before: int,
         latency_before: float,
         source_channel: str,
+        input_text: str = "",
+        guest_name: str | None = None,
         ml_classification: dict[str, Any] | None = None,
         created_ticket: dict[str, Any] | None = None,
         resolved_compensation: dict[str, Any] | None = None,
@@ -260,6 +279,9 @@ class AgentOrchestrator:
                         total_latency_ms=round(client.usage.total_latency_ms - latency_before, 2),
                     ),
                     source=source_channel,
+                    input_text=input_text,
+                    room_number=tool_context.active_room_number,
+                    guest_name=guest_name,
                 )
 
             # Evaluamos qué herramientas son de ejecución segura vs. cuáles requieren pausa humana,
@@ -370,6 +392,8 @@ class AgentOrchestrator:
                         "total_tool_calls_in_turn": len(response.tool_calls),
                         "review_id": tool_context.active_review_id,
                         "room_number": tool_context.active_room_number,
+                        "guest_name": guest_name,
+                        "input_text": input_text,
                         "simulate_ml_failure": tool_context.simulate_ml_failure,
                         "ml_classification": ml_classification,
                         "created_ticket": created_ticket,
@@ -399,6 +423,9 @@ class AgentOrchestrator:
                         total_latency_ms=round(client.usage.total_latency_ms - latency_before, 2),
                     ),
                     source=source_channel,
+                    input_text=input_text,
+                    room_number=tool_context.active_room_number,
+                    guest_name=guest_name,
                 )
 
             # Sin pausa humana: adjuntamos las observaciones en el mismo orden de los tool_calls.
@@ -432,6 +459,9 @@ class AgentOrchestrator:
                 total_latency_ms=round(client.usage.total_latency_ms - latency_before, 2),
             ),
             source=source_channel,
+            input_text=input_text,
+            room_number=tool_context.active_room_number,
+            guest_name=guest_name,
         )
 
     def run(
@@ -475,6 +505,9 @@ class AgentOrchestrator:
                     trace=trace,
                 ),
                 source=source_channel,
+                input_text=cleaned,
+                room_number=room_number,
+                guest_name=guest_name,
             )
 
         if is_guest_review and not review_id:
@@ -523,6 +556,9 @@ class AgentOrchestrator:
                     total_latency_ms=round(client.usage.total_latency_ms - latency_before, 2),
                 ),
                 source=source_channel,
+                input_text=cleaned,
+                room_number=room_number,
+                guest_name=guest_name,
             )
 
         trace.append(
@@ -554,6 +590,9 @@ class AgentOrchestrator:
                     total_latency_ms=round(client.usage.total_latency_ms - latency_before, 2),
                 ),
                 source=source_channel,
+                input_text=cleaned,
+                room_number=room_number,
+                guest_name=guest_name,
             )
 
         if decision.route == "fuera_de_alcance":
@@ -575,6 +614,9 @@ class AgentOrchestrator:
                     total_latency_ms=round(client.usage.total_latency_ms - latency_before, 2),
                 ),
                 source=source_channel,
+                input_text=cleaned,
+                room_number=room_number,
+                guest_name=guest_name,
             )
 
         tool_context = self._create_tool_context(
@@ -610,6 +652,8 @@ class AgentOrchestrator:
                 calls_before=calls_before,
                 latency_before=latency_before,
                 source_channel=source_channel,
+                input_text=cleaned,
+                guest_name=guest_name,
             )
         except LLMClientError as exc:
             trace.append(
@@ -633,6 +677,9 @@ class AgentOrchestrator:
                     total_latency_ms=round(client.usage.total_latency_ms - latency_before, 2),
                 ),
                 source=source_channel,
+                input_text=cleaned,
+                room_number=room_number,
+                guest_name=guest_name,
             )
 
     def resolve_pending_action(
@@ -787,6 +834,8 @@ class AgentOrchestrator:
             calls_before=calls_before,
             latency_before=latency_before,
             source_channel=f"Reanudación HITL ({checkpoint_status})",
+            input_text=str(checkpoint.get("input_text") or ""),
+            guest_name=checkpoint.get("guest_name"),
             ml_classification=checkpoint.get("ml_classification"),
             created_ticket=checkpoint.get("created_ticket"),
             resolved_compensation=resolved_compensation,

@@ -32,6 +32,7 @@ def _empty_state() -> dict[str, Any]:
         "tickets": [],
         "compensations": [],
         "checkpoints": {},
+        "executions": [],
     }
 
 
@@ -299,6 +300,40 @@ class HotelOperationsStore:
                 fh.write(json.dumps(record, ensure_ascii=False) + "\n")
         return record
 
+    def save_execution(
+        self,
+        execution_data: dict[str, Any],
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        """Guarda la ejecución completa reciente para sincronizar el flujo en vivo."""
+        with self._lock:
+            state = self._read_state()
+            executions = list(state.get("executions") or [])
+            record = {
+                "execution_id": execution_data.get("execution_id") or f"EXE-{uuid.uuid4().hex[:8].upper()}",
+                "timestamp": _utc_now_iso(),
+                "source_channel": execution_data.get("source_channel") or "Consola Gerencia",
+                "input_text": (execution_data.get("input_text") or "").strip(),
+                "room_number": execution_data.get("room_number"),
+                "guest_name": execution_data.get("guest_name"),
+                "status": execution_data.get("status"),
+                "response_text": execution_data.get("response_text"),
+                "route": execution_data.get("route"),
+                "route_confidence": execution_data.get("route_confidence"),
+                "route_reason": execution_data.get("route_reason"),
+                "ml_classification": execution_data.get("ml_classification"),
+                "created_ticket": execution_data.get("created_ticket"),
+                "pending_checkpoint": execution_data.get("pending_checkpoint"),
+                "resolved_compensation": execution_data.get("resolved_compensation"),
+                "review_id": execution_data.get("review_id"),
+                "trace": execution_data.get("trace") or [],
+                "llm_calls": execution_data.get("llm_calls", 0),
+                "total_latency_ms": execution_data.get("total_latency_ms", 0.0),
+            }
+            state["executions"] = [record, *executions][:limit]
+            self._write_state(state)
+            return record
+
     def read_audit_logs(self, limit: int = 25) -> list[dict[str, Any]]:
         """Devuelve las últimas entradas registradas en la bitácora de auditoría."""
         with self._lock:
@@ -349,6 +384,7 @@ class HotelOperationsStore:
                     item["pending_checkpoint"] = None
                 enriched_tickets.append(item)
 
+            executions = list(state.get("executions") or [])[:limit]
             return {
                 "counts": {
                     "inbox_total": len(state["inbox_reviews"]),
@@ -361,4 +397,6 @@ class HotelOperationsStore:
                 "tickets": enriched_tickets,
                 "compensations": state["compensations"][:limit],
                 "pending_approvals": pending_checkpoints,
+                "executions": executions,
+                "latest_execution": executions[0] if executions else None,
             }

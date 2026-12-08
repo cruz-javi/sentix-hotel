@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Navbar from './components/Navbar';
 import ReviewInput from './components/ReviewInput';
 import SentimentResult from './components/SentimentResult';
@@ -7,6 +7,7 @@ import MetricsDashboard from './components/MetricsDashboard';
 import BatchAnalysis from './components/BatchAnalysis';
 import GuestQrPortal from './components/GuestQrPortal';
 import AgentWorkspace from './components/AgentWorkspace';
+import TicketsWorkspace from './components/TicketsWorkspace';
 import MobileGuestView from './components/MobileGuestView';
 import FeedbackModal from './components/FeedbackModal';
 import { MessageSquare, Layers, BarChart3, UploadCloud } from 'lucide-react';
@@ -40,9 +41,13 @@ export default function App() {
     return <MobileGuestView initialRoom={initialQrRoom} />;
   }
 
-  const [activeView, setActiveView] = useState('agent'); // 'agent' | 'qr-portal' | 'ml-lab'
+  const [activeView, setActiveView] = useState('agent'); // 'agent' | 'tickets' | 'qr-portal' | 'ml-lab'
   const [mlSubTab, setMlSubTab] = useState('live'); // 'live' | 'pipeline' | 'metrics' | 'batch'
-  const [pendingHitlCount, setPendingHitlCount] = useState(0);
+  const [operations, setOperations] = useState(null);
+  const [liveSync, setLiveSync] = useState(true);
+  const [showConsole, setShowConsole] = useState(true);
+  const [agentLoading, setAgentLoading] = useState(false);
+  const [decisionLoading, setDecisionLoading] = useState(false);
 
   const [reviewText, setReviewText] = useState('');
   const [predictResult, setPredictResult] = useState(null);
@@ -51,6 +56,175 @@ export default function App() {
   const [runtimeConfig, setRuntimeConfig] = useState(null);
   const [decisionThreshold, setDecisionThreshold] = useState(null);
   const [lastAgentResult, setLastAgentResult] = useState(null);
+  const lastSyncedExecutionIdRef = useRef(null);
+
+  const fetchOperations = async () => {
+    try {
+      const res = await fetch('/api/agent/operations');
+      if (!res.ok) return;
+      const data = await res.json();
+      setOperations(data);
+
+      const latest = data?.latest_execution;
+      if (latest?.execution_id && latest.execution_id !== lastSyncedExecutionIdRef.current) {
+        lastSyncedExecutionIdRef.current = latest.execution_id;
+        setLastAgentResult(latest);
+      }
+    } catch {
+      // Mantiene usable el workspace ante fallos transitorios de polling
+    }
+  };
+
+  useEffect(() => {
+    fetchOperations();
+  }, []);
+
+  useEffect(() => {
+    if (!liveSync) return;
+    const timerId = setInterval(() => {
+      fetchOperations();
+    }, 1500);
+    return () => clearInterval(timerId);
+  }, [liveSync]);
+
+  const executeAgentCall = async ({
+    message,
+    isGuestReview = false,
+    roomNumber = null,
+    reviewId = null,
+  }) => {
+    const cleaned = (message || '').trim();
+    if (!cleaned) {
+      handleShowFeedback({
+        type: 'warning',
+        title: 'Solicitud Requerida',
+        message: 'Escribe una consulta de gerencia o instrucción para enviar al agente.',
+      });
+      return;
+    }
+
+    setAgentLoading(true);
+    try {
+      const res = await fetch('/api/agent/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: cleaned,
+          source_channel: reviewId ? 'Inbox Operativo' : 'Consola Gerencia',
+          review_id: reviewId,
+          room_number: roomNumber || null,
+          is_guest_review: isGuestReview,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `Error HTTP ${res.status}`);
+      }
+      setLastAgentResult(data);
+      await fetchOperations();
+    } catch (err) {
+      handleShowFeedback({
+        type: 'error',
+        title: 'Error en Agente Operativo',
+        message: err.message || 'No fue posible ejecutar la solicitud en el backend.',
+      });
+    } finally {
+      setAgentLoading(false);
+    }
+  };
+
+  const handleHumanDecision = async (decision, checkpointOverride = null, overrideValues = null) => {
+    if (!checkpointOverride) return;
+
+    const rawAmount =
+      overrideValues?.amountUsd !== undefined ? String(overrideValues.amountUsd) : '';
+    const rawNote =
+      overrideValues?.reviewerNote !== undefined ? String(overrideValues.reviewerNote) : '';
+    const numericAmount = rawAmount.trim() !== '' ? Number(rawAmount) : undefined;
+
+    if (
+      decision === 'aprobar' &&
+      numericAmount !== undefined &&
+      (Number.isNaN(numericAmount) || numericAmount < 0)
+    ) {
+      handleShowFeedback({
+        type: 'warning',
+        title: 'Monto Inválido',
+        message: 'Ingresa un monto numérico válido mayor o igual a 0.',
+      });
+      return;
+    }
+
+    setDecisionLoading(true);
+    try {
+      const res = await fetch('/api/agent/decision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          checkpoint_id: checkpointOverride.checkpoint_id,
+          decision,
+          updated_amount_usd: decision === 'aprobar' ? numericAmount : undefined,
+          reviewer_note: rawNote.trim(),
+          reviewed_by: 'Gerencia',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `Error HTTP ${res.status}`);
+      }
+      setLastAgentResult(data);
+      await fetchOperations();
+      handleShowFeedback({
+        type: decision === 'aprobar' ? 'success' : 'info',
+        title: decision === 'aprobar' ? 'Compensación Aprobada' : 'Compensación Rechazada',
+        message: `El punto de control ${checkpointOverride.checkpoint_id} quedó resuelto en bitácora.`,
+      });
+    } catch (err) {
+      handleShowFeedback({
+        type: 'error',
+        title: 'Error al Resolver Aprobación',
+        message: err.message || 'No fue posible reanudar el punto de control.',
+      });
+    } finally {
+      setDecisionLoading(false);
+    }
+  };
+
+  const handleResetDemo = async () => {
+    try {
+      const res = await fetch('/api/agent/reset', { method: 'POST' });
+      if (!res.ok) throw new Error('No se pudo reiniciar la bandeja.');
+      lastSyncedExecutionIdRef.current = null;
+      setLastAgentResult(null);
+      await fetchOperations();
+      handleShowFeedback({
+        type: 'info',
+        title: 'Estado Operativo Reiniciado',
+        message: 'Bandeja Inbox, tickets, aprobaciones pendientes y bitácora quedaron en cero.',
+      });
+    } catch (err) {
+      handleShowFeedback({
+        type: 'error',
+        title: 'Error al Reiniciar',
+        message: err.message || 'No se pudo limpiar el estado operativo.',
+      });
+    }
+  };
+
+  const handleReprocessReview = async (reviewItem) => {
+    setActiveView('agent');
+    await executeAgentCall({
+      message: reviewItem.review_text,
+      reviewId: reviewItem.review_id,
+      roomNumber: reviewItem.room_number,
+      isGuestReview: true,
+    });
+  };
+
+  const handleViewExecution = (executionItem) => {
+    setLastAgentResult(executionItem);
+    setActiveView('agent');
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -191,7 +365,8 @@ export default function App() {
       <Navbar
         activeView={activeView}
         onSelectView={setActiveView}
-        pendingHitlCount={pendingHitlCount}
+        pendingHitlCount={operations?.counts?.pending_approvals || 0}
+        openTicketsCount={operations?.counts?.open_tickets || 0}
         activeTheme={activeTheme}
         onChangeTheme={setActiveTheme}
       />
@@ -200,11 +375,38 @@ export default function App() {
         {activeView === 'agent' && (
           <div key="view-agent" className="sx-view-enter">
             <AgentWorkspace
+              operations={operations}
+              agentResult={lastAgentResult}
+              onSelectExecution={setLastAgentResult}
+              onRunAgent={executeAgentCall}
+              onHumanDecision={handleHumanDecision}
+              onRefresh={fetchOperations}
+              onReset={handleResetDemo}
               onShowFeedback={handleShowFeedback}
-              externalAgentResult={lastAgentResult}
-              onAgentResultChange={setLastAgentResult}
-              onPendingCountChange={setPendingHitlCount}
               onOpenQrPortal={() => setActiveView('qr-portal')}
+              onOpenTickets={() => setActiveView('tickets')}
+              showConsole={showConsole}
+              onToggleConsole={() => setShowConsole((prev) => !prev)}
+              liveSync={liveSync}
+              onToggleLiveSync={() => setLiveSync((prev) => !prev)}
+              loading={agentLoading}
+              decisionLoading={decisionLoading}
+            />
+          </div>
+        )}
+
+        {activeView === 'tickets' && (
+          <div key="view-tickets" className="sx-view-enter">
+            <TicketsWorkspace
+              operations={operations}
+              loading={agentLoading}
+              decisionLoading={decisionLoading}
+              onRefresh={fetchOperations}
+              onReset={handleResetDemo}
+              onHumanDecision={handleHumanDecision}
+              onReprocessReview={handleReprocessReview}
+              onViewExecution={handleViewExecution}
+              onShowFeedback={handleShowFeedback}
             />
           </div>
         )}
@@ -223,10 +425,10 @@ export default function App() {
             <div className="sx-surface-card rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="text-sm font-semibold text-ink">
-                  Laboratorio del Clasificador Base (Fase 1)
+                  Clasificador Regresión Logística
                 </h2>
                 <p className="text-xs text-ink-muted">
-                  Inspección directa del pipeline Scikit-Learn utilizado como herramienta por Sentix-Hotel Ops
+                  Inspección directa del pipeline TF-IDF + Regresión Logística utilizado como herramienta por Sentix-Hotel Ops
                 </p>
               </div>
 
@@ -321,7 +523,7 @@ export default function App() {
             Sentix-Hotel Ops · Calidad Hotelera
           </span>
           <span className="font-mono text-[11px] text-ink-faint">
-            Sentix ML Pipeline · Router + Tool Use + HITL
+            TF-IDF + Regresión Logística · Router + Tool Use + HITL
           </span>
         </div>
       </footer>

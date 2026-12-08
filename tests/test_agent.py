@@ -558,6 +558,9 @@ def test_ticket_status_lifecycle_and_deferred_hitl_resolution(isolated_agent_cli
     ops_pending = client.get("/api/agent/operations").json()
     assert ops_pending["counts"]["open_tickets"] == 1
     assert ops_pending["counts"]["pending_approvals"] == 1
+    assert ops_pending["latest_execution"]["status"] == "esperando_aprobacion"
+    assert ops_pending["latest_execution"]["review_id"] == "REV-001"
+    assert len(ops_pending["latest_execution"]["trace"]) >= 2
     ticket_pending = ops_pending["tickets"][0]
     assert ticket_pending["ticket_id"] == "TKT-001"
     assert ticket_pending["status"] == "pendiente"
@@ -592,6 +595,8 @@ def test_ticket_status_lifecycle_and_deferred_hitl_resolution(isolated_agent_cli
     assert ops_after_dec["counts"]["pending_approvals"] == 0
     assert ops_after_dec["tickets"][0]["pending_checkpoint"] is None
     assert ops_after_dec["tickets"][0]["resolved_compensation"]["amount_usd"] == 25.0
+    assert ops_after_dec["latest_execution"]["status"] == "completada"
+    assert len(ops_after_dec["executions"]) >= 2
 
     resolve_resp = client.patch(
         "/api/agent/tickets/TKT-001",

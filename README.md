@@ -3,8 +3,8 @@
 
 Proyecto Integrador para **Tópicos y Programación Avanzada**, compuesto por dos etapas integradas en una arquitectura desacoplada sin frameworks agénticos externos:
 
-1. **Fase 1 · Sentix-Hotel (Clasificación PLN + ML):** clasificador binario (*Positivo* / *Negativo*) en reseñas hoteleras en español mediante `TextPreprocessor` (`src/nlp/`), TF-IDF `(1, 2)` y `LogisticRegression(C=5.0)` (`95,75%` de accuracy y `0,9575` de F1-Score Macro sobre 894 reseñas de prueba).
-2. **Fase 2 · Sentix-Hotel Ops (Incremento Agéntico):** asistente operativo que reutiliza el modelo serializado `models/sentix_pipeline.joblib` como herramienta obligatoria dentro de un orquestador propio con **3 patrones agénticos** (**Router y Especialistas**, **Tool Use** y **Human in the Loop**), conectando un **Portal Huésped (QR)** con una consola de supervisión gerencial.
+1. **Sentix-Hotel · Clasificador Regresión Logística (PLN + ML):** clasificador binario (*Positivo* / *Negativo*) en reseñas hoteleras en español mediante `TextPreprocessor` (`src/nlp/`), TF-IDF `(1, 2)` y `LogisticRegression(C=5.0)` (`95,75%` de accuracy y `0,9575` de F1-Score Macro sobre 894 reseñas de prueba).
+2. **Sentix-Hotel Ops · Agente Operativo:** asistente operativo que reutiliza el modelo serializado `models/sentix_pipeline.joblib` como herramienta obligatoria dentro de un orquestador propio con **3 patrones agénticos** (**Router y Especialistas**, **Tool Use** y **Human in the Loop**), conectando un **Formulario QR para Huéspedes** (`/?portal=qr`) con el monitor **Flujo en Vivo** y la vista **Gestión de Tickets**.
 
 ---
 
@@ -16,6 +16,7 @@ Los entregables documentales se encuentran organizados en [`docs/presentaciones/
 * **Informe Técnico del Agente IA (PDF):** [`docs/presentaciones/informe_agente_ia.pdf`](docs/presentaciones/informe_agente_ia.pdf) (Versión maquetada para evaluación).
 * **Informe Técnico de Clasificación PLN/ML:** [`docs/presentaciones/informe_tecnico.md`](docs/presentaciones/informe_tecnico.md) (Problema, EDA, decisiones de PLN, comparativa de modelos y arquitectura del clasificador).
 * **Diapositivas Interactivas:** [`docs/presentaciones/diapositivas_presentacion.html`](docs/presentaciones/diapositivas_presentacion.html) y [`docs/presentaciones/Sentix-Hotel · Presentación.pdf`](docs/presentaciones/Sentix-Hotel%20%C2%B7%20Presentaci%C3%B3n.pdf).
+* **Guía Práctica de Pruebas por Canal (QR vs Consola):** [`docs/outputs/guia_pruebas_agente_ia.md`](docs/outputs/guia_pruebas_agente_ia.md) (Criterios de entrada y 2 ejemplos listos para probar por caso).
 * **Registro de Aportes:** [`CONTRIBUCIONES.md`](CONTRIBUCIONES.md)
 * **Notebook de EDA y Experimentos:** [`notebooks/01_eda_exploratorio.ipynb`](notebooks/01_eda_exploratorio.ipynb)
 
@@ -23,14 +24,14 @@ Los entregables documentales se encuentran organizados en [`docs/presentaciones/
 
 ## 2. Arquitectura del Sistema
 
-### 2.1 Núcleo PLN y Modelo de Machine Learning (Fase 1)
+### 2.1 Núcleo PLN y Clasificador Regresión Logística
 
 * **Capa de Datos (`data/`):** corpus balanceado de reseñas hoteleras en español (`data/raw/hotel_reviews_es.csv`) con particiones estratificadas `80/20` (`RANDOM_STATE = 42`).
 * **Pipeline PLN (`src/nlp/`):** normalización conservando tildes y `ñ`, tokenización léxica, retención estratégica de negaciones (`no, nunca, jamás, tampoco, sin, nada, nadie, ni`) y lematización con spaCy (`es_core_news_sm`).
 * **Artefacto Serializado (`models/sentix_pipeline.joblib`):** cargado en memoria por la API FastAPI y consumido directamente tanto por los endpoints REST clásicos como por el agente operativo.
 * **Configuración Centralizada (`src/config.py`):** rangos de n-gramas, límites de entrada (`MIN_WORD_COUNT = 3`, `MAX_TEXT_LENGTH = 5000`), palabras de negación y umbral de decisión (`DEFAULT_DECISION_THRESHOLD = 0.50`).
 
-### 2.2 Incremento Agéntico · Sentix-Hotel Ops (Fase 2)
+### 2.2 Incremento Agéntico · Sentix-Hotel Ops
 
 Implementado íntegramente en Python + Pydantic v2 + `httpx` dentro de `src/agent/` sin frameworks de caja negra:
 
@@ -110,15 +111,16 @@ docker compose up --build
 
 Compilada en React + Vite + Tailwind CSS bajo paleta clara minimalista 60-30-10 en escala de 8px, iconografía Lucide SVG y modal unificado de feedback, centrada en el agente operativo:
 
-1. **Asistente Operativo (Vista principal):** consola gerencial con botones de casos reproducibles, sincronización en vivo de reseñas QR enviadas desde móvil, traza paso a paso, bandejas operativas (Inbox, Tickets con estados `abierto` / `pendiente` / `resuelto` + aprobación HITL diferida, Bonos, Bitácora) y aprobación/ajuste/rechazo HITL.
-2. **Gestión de QR:** generador de código QR SVG real e imprimible (genérico del hotel o por habitación), detector de IP Wi-Fi local y URL configurable del servidor, junto con la vista móvil aislada para huéspedes en `/?portal=qr` con validación mínima de palabras (`MIN_WORD_COUNT = 3`).
-3. **Laboratorio ML:** vista secundaria con las herramientas base del clasificador (*Clasificador en Vivo*, *Pipeline PLN*, *Métricas del Modelo* y *Lote CSV*).
+1. **Flujo en Vivo (Vista principal):** monitor en tiempo real sincronizado cada `1,5 s` con las reseñas recibidas desde el formulario QR móvil, mostrando ruta, clasificación con Regresión Logística, herramientas, respuesta y traza paso a paso. Incluye botón **Mostrar/Ocultar consola** (sin atajos ni simuladores artificiales) y control directo **Human in the Loop**.
+2. **Gestión de Tickets:** bandeja dedicada al seguimiento operativo (`abierto`, `pendiente`, `resuelto`), registro de notas, **aprobación/ajuste/rechazo HITL diferido** directamente dentro de cada ticket, historial de Inbox QR, compensaciones y bitácora JSONL.
+3. **Gestión de QR:** generador de código QR SVG real e imprimible (genérico del hotel o por habitación), detector de IP Wi-Fi local y URL configurable del servidor, junto con la vista móvil aislada para huéspedes en `/?portal=qr` con validación mínima de palabras (`MIN_WORD_COUNT = 3`).
+4. **Regresión Logística:** vista del clasificador base (*Clasificador en Vivo*, *Pipeline PLN*, *Métricas del Modelo* y *Lote CSV*).
 
 ---
 
 ## 5. Endpoints de la API REST (`api/main.py`)
 
-### Endpoints de Clasificación, PLN y Configuración (Fase 1)
+### Endpoints de Clasificación Regresión Logística, PLN y Configuración
 
 | Método | Endpoint | Descripción |
 | :--- | :--- | :--- |
@@ -131,7 +133,7 @@ Compilada en React + Vite + Tailwind CSS bajo paleta clara minimalista 60-30-10 
 | `GET` | `/api/config` | Parámetros activos del pipeline (`src/config.py`). |
 | `PUT` | `/api/config/threshold` | Actualización en caliente del umbral de decisión del clasificador. |
 
-### Endpoints del Incremento Agéntico · Sentix-Hotel Ops (Fase 2)
+### Endpoints del Agente Operativo · Sentix-Hotel Ops
 
 | Método | Endpoint | Descripción |
 | :--- | :--- | :--- |
@@ -139,7 +141,7 @@ Compilada en React + Vite + Tailwind CSS bajo paleta clara minimalista 60-30-10 
 | `POST` | `/api/agent/run` | Ejecuta el orquestador sobre consultas gerenciales o reseñas del Inbox. |
 | `POST` | `/api/agent/decision` | Resuelve una pausa HITL (`aprobar` con monto opcional o `rechazar`) y reanuda. |
 | `PATCH` | `/api/agent/tickets/{ticket_id}` | Actualiza el estado operativo de un ticket (`abierto`, `pendiente`, `resuelto`) y su nota de gestión. |
-| `GET` | `/api/agent/operations` | Retorna Inbox, tickets (con HITL diferido enlazado), compensaciones, checkpoints, políticas y logs JSONL. |
+| `GET` | `/api/agent/operations` | Retorna Inbox, tickets (con HITL diferido enlazado), ejecuciones recientes en vivo, compensaciones, checkpoints, políticas y logs JSONL. |
 | `POST` | `/api/agent/reset` | Reinicia el estado operativo de demostración en `data/runtime/`. |
 
 ---
@@ -149,7 +151,7 @@ Compilada en React + Vite + Tailwind CSS bajo paleta clara minimalista 60-30-10 
 El proyecto cuenta con **37 pruebas automatizadas** en `tests/` (`tests/test_api.py`, `tests/test_models.py`, `tests/test_nlp.py` y `tests/test_agent.py`):
 
 ```bash
-# 1. Ejecutar las 37 pruebas completas (26 de Fase 1 + 11 del agente IA)
+# 1. Ejecutar las 37 pruebas completas (26 de PLN/ML + 11 del agente IA)
 python -m pytest tests/ -v
 
 # 2. Auditar coherencia entre sentix_pipeline.joblib, src/config.py y métricas
@@ -177,14 +179,15 @@ proyecto1/
 │   ├── hotel_policies.json      # Políticas reales y límite autónomo USD 15.0
 │   └── runtime/                 # Estado operativo en ejecución (ignorado en Git)
 ├── docs/
-│   └── presentaciones/          # Entregables oficiales de Fase 1 y Fase 2
+│   ├── outputs/                 # Análisis y guía práctica de casos (QR vs Consola)
+│   └── presentaciones/          # Informes técnicos y diapositivas del proyecto
 │       ├── informe_agente_ia.md
 │       ├── informe_agente_ia.pdf
 │       ├── informe_tecnico.md
 │       ├── diapositivas_presentacion.html
 │       └── Sentix-Hotel · Presentación.pdf
 ├── frontend/                    # React 18 + Vite + Tailwind CSS
-│   └── src/components/          # Incluye GuestQrPortal.jsx y AgentWorkspace.jsx
+│   └── src/components/          # Flujo en Vivo, TicketsWorkspace, GuestQrPortal y Regresión Logística
 ├── models/                      # sentix_pipeline.joblib y metrics_report.json
 ├── notebooks/                   # Jupyter Notebook de EDA ejecutado
 ├── src/
