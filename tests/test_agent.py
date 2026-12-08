@@ -475,3 +475,139 @@ def test_operations_and_reset_endpoints(isolated_agent_client):
     assert net_resp.status_code == 200
     assert isinstance(net_resp.json()["local_ips"], list)
     assert "port" in net_resp.json()
+
+
+def test_webhook_rejects_short_reviews(isolated_agent_client):
+    client, _ = isolated_agent_client
+
+    for short_text in ("Hola", "Malo hotel"):
+        resp = client.post(
+            "/api/webhooks/review",
+            json={
+                "review_text": short_text,
+                "room_number": "105",
+                "auto_process": False,
+            },
+        )
+        assert resp.status_code == 422
+
+
+def test_ticket_status_lifecycle_and_deferred_hitl_resolution(isolated_agent_client):
+    client, _ = isolated_agent_client
+
+    def route_fn(_msg: str) -> dict[str, Any]:
+        return {"route": "atencion_resena", "confidence": 0.96, "reason": "Queja con solicitud de bono."}
+
+    def complete_fn(messages: list[dict[str, Any]], _tools: list[dict[str, Any]]) -> LLMResponse:
+        tool_obs = _last_tool_payloads(messages)
+        if not tool_obs:
+            review_text = messages[0]["content"].split("Reseña/Mensaje:\n", 1)[-1]
+            return LLMResponse(
+                content="",
+                tool_calls=[
+                    ToolCallRequest(id="call_ml", name="classify_hotel_review", arguments={"text": review_text})
+                ],
+            )
+        if len(tool_obs) == 1:
+            return LLMResponse(
+                content="",
+                tool_calls=[
+                    ToolCallRequest(
+                        id="call_tkt",
+                        name="create_operational_ticket",
+                        arguments={
+                            "area": "mantenimiento",
+                            "priority": "alta",
+                            "summary": "Falla en aire acondicionado habitación 308.",
+                            "room_number": "308",
+                        },
+                    ),
+                    ToolCallRequest(
+                        id="call_cmp",
+                        name="issue_guest_compensation",
+                        arguments={
+                            "compensation_type": "bono",
+                            "amount_usd": 50.0,
+                            "reason": "Compensación por falla de climatización en hab. 308.",
+                            "room_number": "308",
+                        },
+                    ),
+                ],
+            )
+        comp = tool_obs[-1]
+        return LLMResponse(
+            content=f"Ticket gestionado con compensación {comp['compensation_id']} por USD {comp['amount_usd']}."
+        )
+
+    app_state["agent_llm_client"] = ScriptedLLMClient(route_fn, complete_fn)
+
+    resp = client.post(
+        "/api/webhooks/review",
+        json={
+            "review_text": "El aire acondicionado de la habitación no funciona nada desde anoche, solicito un bono.",
+            "room_number": "308",
+            "guest_name": "Laura",
+            "channel": "Portal QR Habitación",
+        },
+    )
+    assert resp.status_code == 200
+    agent = resp.json()["agent_result"]
+    assert agent["status"] == "esperando_aprobacion"
+    chk_id = agent["pending_checkpoint"]["checkpoint_id"]
+
+    ops_pending = client.get("/api/agent/operations").json()
+    assert ops_pending["counts"]["open_tickets"] == 1
+    assert ops_pending["counts"]["pending_approvals"] == 1
+    ticket_pending = ops_pending["tickets"][0]
+    assert ticket_pending["ticket_id"] == "TKT-001"
+    assert ticket_pending["status"] == "pendiente"
+    assert ticket_pending["pending_checkpoint"]["checkpoint_id"] == chk_id
+
+    missing_resp = client.patch(
+        "/api/agent/tickets/TKT-999",
+        json={"status": "resuelto", "resolution_note": "No existe"},
+    )
+    assert missing_resp.status_code == 404
+
+    note_resp = client.patch(
+        "/api/agent/tickets/TKT-001",
+        json={"status": "pendiente", "resolution_note": "Esperando aprobación de gerencia."},
+    )
+    assert note_resp.status_code == 200
+    assert note_resp.json()["resolution_note"] == "Esperando aprobación de gerencia."
+
+    dec_resp = client.post(
+        "/api/agent/decision",
+        json={
+            "checkpoint_id": chk_id,
+            "decision": "aprobar",
+            "updated_amount_usd": 25.0,
+            "reviewer_note": "Resuelto desde el panel de tickets.",
+        },
+    )
+    assert dec_resp.status_code == 200
+    assert dec_resp.json()["status"] == "completada"
+
+    ops_after_dec = client.get("/api/agent/operations").json()
+    assert ops_after_dec["counts"]["pending_approvals"] == 0
+    assert ops_after_dec["tickets"][0]["pending_checkpoint"] is None
+    assert ops_after_dec["tickets"][0]["resolved_compensation"]["amount_usd"] == 25.0
+
+    resolve_resp = client.patch(
+        "/api/agent/tickets/TKT-001",
+        json={"status": "resuelto", "resolution_note": "Equipo reparado y bono aplicado."},
+    )
+    assert resolve_resp.status_code == 200
+    assert resolve_resp.json()["status"] == "resuelto"
+    assert resolve_resp.json()["resolved_at"] is not None
+
+    ops_resolved = client.get("/api/agent/operations").json()
+    assert ops_resolved["counts"]["open_tickets"] == 0
+
+    reopen_resp = client.patch(
+        "/api/agent/tickets/TKT-001",
+        json={"status": "abierto", "resolution_note": ""},
+    )
+    assert reopen_resp.status_code == 200
+    assert reopen_resp.json()["status"] == "abierto"
+    assert client.get("/api/agent/operations").json()["counts"]["open_tickets"] == 1

@@ -54,6 +54,7 @@ from api.schemas import (
     AgentDecisionRequest,
     AgentExecutionResponse,
     OperationsSummaryResponse,
+    TicketStatusUpdateRequest,
 )
 
 # Estado global de la aplicación (artefactos cargados en memoria)
@@ -486,6 +487,37 @@ def get_agent_operations():
         audit_logs=store.read_audit_logs(limit=25),
         policies=policies_payload.get("policies") or {},
     )
+
+
+@app.patch("/api/agent/tickets/{ticket_id}", tags=["Agente Operativo"])
+def update_agent_ticket_status(ticket_id: str, request: TicketStatusUpdateRequest):
+    """Permite a gerencia marcar un ticket como pendiente, resuelto o reabrirlo."""
+    store = _get_agent_store()
+    try:
+        updated = store.update_ticket_status(
+            ticket_id=ticket_id,
+            status=request.status,
+            resolution_note=request.resolution_note,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No existe el ticket '{ticket_id}'.",
+        )
+    store.append_audit_log(
+        {
+            "event": "ticket_status",
+            "ticket_id": ticket_id,
+            "status": updated["status"],
+            "route": "gestion_tickets",
+            "llm_calls": 0,
+            "total_latency_ms": 0.0,
+        }
+    )
+    return updated
 
 
 @app.post("/api/agent/reset", tags=["Agente Operativo"])

@@ -189,6 +189,10 @@ class WebhookReviewRequest(BaseModel):
         stripped = value.strip()
         if not stripped:
             raise ValueError("El texto de la reseña no puede contener solo espacios en blanco.")
+        if len(stripped.split()) < MIN_WORD_COUNT:
+            raise ValueError(
+                f"La reseña o queja debe tener al menos {MIN_WORD_COUNT} palabras para ser clasificada."
+            )
         return stripped
 
 
@@ -234,6 +238,13 @@ class AgentDecisionRequest(BaseModel):
     )
     reviewer_note: str = Field(default="", max_length=300)
     reviewed_by: str = Field(default="Gerencia", max_length=80)
+
+
+class TicketStatusUpdateRequest(BaseModel):
+    """Actualización manual del estado operativo de un ticket desde gerencia."""
+
+    status: Literal["abierto", "pendiente", "resuelto"]
+    resolution_note: str = Field(default="", max_length=300)
 
 
 class AgentExecutionResponse(BaseModel):

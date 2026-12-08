@@ -120,11 +120,23 @@ export default function App() {
 
   const handleAnalyze = async () => {
     const trimmed = reviewText.trim();
+    const minWords = runtimeConfig?.min_word_count ?? 3;
+    const wordCount = trimmed ? trimmed.split(/\s+/).length : 0;
+
     if (!trimmed) {
       handleShowFeedback({
         type: 'warning',
         title: 'Texto Requerido',
         message: 'Introduce una reseña antes de solicitar la clasificación de sentimiento.',
+      });
+      return;
+    }
+
+    if (wordCount < minWords) {
+      handleShowFeedback({
+        type: 'warning',
+        title: 'Texto Insuficiente',
+        message: `La reseña debe contener al menos ${minWords} palabras para ser clasificada por el modelo.`,
       });
       return;
     }
@@ -201,11 +213,7 @@ export default function App() {
           <div key="view-qr" className="sx-view-enter">
             <GuestQrPortal
               onShowFeedback={handleShowFeedback}
-              onWebhookCompleted={(res) => setLastAgentResult(res)}
-              onOpenWorkspace={(res) => {
-                if (res) setLastAgentResult(res);
-                setActiveView('agent');
-              }}
+              onOpenWorkspace={() => setActiveView('agent')}
             />
           </div>
         )}

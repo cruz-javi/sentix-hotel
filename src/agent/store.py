@@ -185,6 +185,33 @@ class HotelOperationsStore:
             self._write_state(state)
             return ticket
 
+    def update_ticket_status(
+        self,
+        ticket_id: str,
+        status: str,
+        resolution_note: str = "",
+    ) -> dict[str, Any] | None:
+        """Actualiza el estado operativo de un ticket ('abierto', 'pendiente' o 'resuelto')."""
+        normalized = (status or "").strip().lower()
+        if normalized not in {"abierto", "pendiente", "resuelto"}:
+            raise ValueError("El estado del ticket debe ser 'abierto', 'pendiente' o 'resuelto'.")
+
+        with self._lock:
+            state = self._read_state()
+            for ticket in state["tickets"]:
+                if ticket["ticket_id"] == ticket_id:
+                    ticket["status"] = normalized
+                    if resolution_note.strip():
+                        ticket["resolution_note"] = resolution_note.strip()
+                    ticket["updated_at"] = _utc_now_iso()
+                    if normalized == "resuelto":
+                        ticket["resolved_at"] = ticket["updated_at"]
+                    else:
+                        ticket.pop("resolved_at", None)
+                    self._write_state(state)
+                    return ticket
+            return None
+
     def record_compensation(
         self,
         compensation_type: str,
@@ -222,6 +249,19 @@ class HotelOperationsStore:
             checkpoint_id = checkpoint_data.get("checkpoint_id") or f"CHK-{uuid.uuid4().hex[:8].upper()}"
             payload = {**checkpoint_data, "checkpoint_id": checkpoint_id, "created_at": _utc_now_iso()}
             state["checkpoints"][checkpoint_id] = payload
+
+            # Vincula la pausa humana al ticket asociado para resolverla en diferido desde Tickets.
+            linked_ticket = (checkpoint_data.get("created_ticket") or {}).get("ticket_id")
+            review_id = checkpoint_data.get("review_id")
+            for ticket in state["tickets"]:
+                if (linked_ticket and ticket["ticket_id"] == linked_ticket) or (
+                    review_id and ticket.get("review_id") == review_id
+                ):
+                    ticket["pending_checkpoint_id"] = checkpoint_id
+                    if ticket.get("status") == "abierto":
+                        ticket["status"] = "pendiente"
+                    break
+
             self._write_state(state)
             return payload
 
@@ -239,6 +279,15 @@ class HotelOperationsStore:
             existing.update(updates)
             existing["updated_at"] = _utc_now_iso()
             state["checkpoints"][checkpoint_id] = existing
+
+            if updates.get("status") and updates["status"] != "pendiente":
+                for ticket in state["tickets"]:
+                    if ticket.get("pending_checkpoint_id") == checkpoint_id:
+                        ticket["pending_checkpoint_id"] = None
+                        if updates.get("resolved_compensation"):
+                            ticket["resolved_compensation"] = updates["resolved_compensation"]
+                        break
+
             self._write_state(state)
             return existing
 
@@ -267,10 +316,39 @@ class HotelOperationsStore:
         """Devuelve el estado consolidado del hotel para herramientas y frontend."""
         with self._lock:
             state = self._read_state()
-            open_tickets = [t for t in state["tickets"] if t.get("status") == "abierto"]
+            open_tickets = [
+                t for t in state["tickets"] if t.get("status", "abierto") != "resuelto"
+            ]
             pending_checkpoints = [
                 cp for cp in state["checkpoints"].values() if cp.get("status") == "pendiente"
             ]
+            pending_by_id = {cp["checkpoint_id"]: cp for cp in pending_checkpoints}
+            enriched_tickets: list[dict[str, Any]] = []
+            for tkt in state["tickets"][:limit]:
+                item = dict(tkt)
+                cp_id = item.get("pending_checkpoint_id")
+                matched_cp = pending_by_id.get(cp_id) if cp_id else None
+                if matched_cp is None and item.get("review_id"):
+                    matched_cp = next(
+                        (
+                            cp
+                            for cp in pending_checkpoints
+                            if cp.get("review_id") == item.get("review_id")
+                        ),
+                        None,
+                    )
+                if matched_cp is not None:
+                    item["pending_checkpoint"] = {
+                        "checkpoint_id": matched_cp["checkpoint_id"],
+                        "tool_name": matched_cp.get("tool_name"),
+                        "tool_arguments": matched_cp.get("tool_arguments"),
+                        "policy_reason": matched_cp.get("policy_reason"),
+                        "room_number": matched_cp.get("room_number"),
+                    }
+                else:
+                    item["pending_checkpoint"] = None
+                enriched_tickets.append(item)
+
             return {
                 "counts": {
                     "inbox_total": len(state["inbox_reviews"]),
@@ -280,7 +358,7 @@ class HotelOperationsStore:
                     "pending_approvals": len(pending_checkpoints),
                 },
                 "inbox_reviews": state["inbox_reviews"][:limit],
-                "tickets": state["tickets"][:limit],
+                "tickets": enriched_tickets,
                 "compensations": state["compensations"][:limit],
                 "pending_approvals": pending_checkpoints,
             }

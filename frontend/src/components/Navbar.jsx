@@ -47,7 +47,7 @@ export default function Navbar({
     },
     {
       id: 'qr-portal',
-      label: 'Portal Huésped y QR',
+      label: 'Gestión de QR',
       icon: QrCode,
       badge: null,
     },

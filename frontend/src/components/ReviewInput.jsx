@@ -94,7 +94,7 @@ export default function ReviewInput({ text, setText, onAnalyze, loading, config 
         <button
           type="button"
           onClick={onAnalyze}
-          disabled={loading}
+          disabled={loading || isTooShort}
           className="h-10 w-full sm:w-auto px-4 sx-btn-primary font-medium text-xs rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
         >
           {loading ? (

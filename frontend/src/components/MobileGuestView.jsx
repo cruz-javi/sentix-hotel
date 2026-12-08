@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Hotel,
   BedDouble,
@@ -16,9 +16,36 @@ export default function MobileGuestView({ initialRoom = '' }) {
   const [roomNumber, setRoomNumber] = useState(initialRoom.trim());
   const [guestName, setGuestName] = useState('');
   const [reviewText, setReviewText] = useState('');
+  const [minWordCount, setMinWordCount] = useState(3);
+  const [maxTextLength, setMaxTextLength] = useState(5000);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [submission, setSubmission] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchLimits() {
+      try {
+        const res = await fetch('/api/config');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!active) return;
+        if (typeof data.min_word_count === 'number') setMinWordCount(data.min_word_count);
+        if (typeof data.max_text_length === 'number') setMaxTextLength(data.max_text_length);
+      } catch {
+        // Conserva límites por defecto si el servidor aún inicia
+      }
+    }
+
+    fetchLimits();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const wordCount = reviewText.trim() ? reviewText.trim().split(/\s+/).length : 0;
+  const hasInsufficientWords = wordCount > 0 && wordCount < minWordCount;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -30,7 +57,13 @@ export default function MobileGuestView({ initialRoom = '' }) {
       return;
     }
     if (!cleanedReview) {
-      setErrorMessage('Por favor escribe brevemente cómo fue tu estadía.');
+      setErrorMessage('Por favor escribe tu reseña o queja antes de enviarla.');
+      return;
+    }
+    if (wordCount < minWordCount) {
+      setErrorMessage(
+        `Tu comentario tiene ${wordCount} palabra(s). Ingresa al menos ${minWordCount} palabras para poder clasificarlo y atenderlo.`
+      );
       return;
     }
 
@@ -159,22 +192,40 @@ export default function MobileGuestView({ initialRoom = '' }) {
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="mobile-review" className="text-xs font-medium text-ink block">
-                Cuéntanos tu experiencia
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="mobile-review" className="text-xs font-medium text-ink">
+                  Cuéntanos tu experiencia
+                </label>
+                <span
+                  className={`text-xs font-mono tabular-nums ${
+                    hasInsufficientWords ? 'text-[#78350F] font-semibold' : 'text-ink-muted'
+                  }`}
+                >
+                  {wordCount}/{minWordCount} palabras mín.
+                </span>
+              </div>
               <textarea
                 id="mobile-review"
                 rows={4}
                 value={reviewText}
-                onChange={(e) => setReviewText(e.target.value)}
+                maxLength={maxTextLength}
+                onChange={(e) => {
+                  setReviewText(e.target.value);
+                  if (errorMessage) setErrorMessage('');
+                }}
                 placeholder="Limpieza, aire acondicionado, desayuno, atención del personal..."
                 className="w-full sx-input-field rounded-lg p-3 text-sm resize-none leading-relaxed"
               />
+              {hasInsufficientWords && (
+                <p className="text-xs text-[#78350F]">
+                  Escribe al menos {minWordCount} palabras para poder clasificar tu reseña o queja.
+                </p>
+              )}
             </div>
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || wordCount < minWordCount}
               className="w-full h-10 sx-btn-primary text-sm font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {loading ? (

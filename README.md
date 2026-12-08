@@ -103,7 +103,6 @@ docker compose up --build
 ```
 
 * **Interfaz Web Completa:** [http://127.0.0.1:8000](http://127.0.0.1:8000)
-* **Documentación Swagger API:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 
 ---
 
@@ -111,8 +110,8 @@ docker compose up --build
 
 Compilada en React + Vite + Tailwind CSS bajo paleta clara minimalista 60-30-10 en escala de 8px, iconografía Lucide SVG y modal unificado de feedback, centrada en el agente operativo:
 
-1. **Asistente Operativo (Vista principal):** consola gerencial con botones de casos reproducibles, sincronización en vivo de reseñas QR enviadas desde móvil, traza paso a paso, bandejas operativas (Inbox, Tickets, Bonos, Bitácora) y aprobación/ajuste/rechazo HITL.
-2. **Portal Huésped y QR:** generador de código QR SVG real e imprimible (genérico del hotel o por habitación), detector de IP Wi-Fi local y URL configurable del servidor, junto con simulador directo de webhook y vista móvil aislada en `/?portal=qr`.
+1. **Asistente Operativo (Vista principal):** consola gerencial con botones de casos reproducibles, sincronización en vivo de reseñas QR enviadas desde móvil, traza paso a paso, bandejas operativas (Inbox, Tickets con estados `abierto` / `pendiente` / `resuelto` + aprobación HITL diferida, Bonos, Bitácora) y aprobación/ajuste/rechazo HITL.
+2. **Gestión de QR:** generador de código QR SVG real e imprimible (genérico del hotel o por habitación), detector de IP Wi-Fi local y URL configurable del servidor, junto con la vista móvil aislada para huéspedes en `/?portal=qr` con validación mínima de palabras (`MIN_WORD_COUNT = 3`).
 3. **Laboratorio ML:** vista secundaria con las herramientas base del clasificador (*Clasificador en Vivo*, *Pipeline PLN*, *Métricas del Modelo* y *Lote CSV*).
 
 ---
@@ -136,20 +135,21 @@ Compilada en React + Vite + Tailwind CSS bajo paleta clara minimalista 60-30-10 
 
 | Método | Endpoint | Descripción |
 | :--- | :--- | :--- |
-| `POST` | `/api/webhooks/review` | Recibe reseñas desde el Portal QR, registra en Inbox y ejecuta el agente. |
+| `POST` | `/api/webhooks/review` | Recibe reseñas desde el Portal QR (mínimo 3 palabras), registra en Inbox y ejecuta el agente. |
 | `POST` | `/api/agent/run` | Ejecuta el orquestador sobre consultas gerenciales o reseñas del Inbox. |
 | `POST` | `/api/agent/decision` | Resuelve una pausa HITL (`aprobar` con monto opcional o `rechazar`) y reanuda. |
-| `GET` | `/api/agent/operations` | Retorna Inbox, tickets, compensaciones, checkpoints, políticas y logs JSONL. |
+| `PATCH` | `/api/agent/tickets/{ticket_id}` | Actualiza el estado operativo de un ticket (`abierto`, `pendiente`, `resuelto`) y su nota de gestión. |
+| `GET` | `/api/agent/operations` | Retorna Inbox, tickets (con HITL diferido enlazado), compensaciones, checkpoints, políticas y logs JSONL. |
 | `POST` | `/api/agent/reset` | Reinicia el estado operativo de demostración en `data/runtime/`. |
 
 ---
 
 ## 6. Pruebas Automatizadas, Escenarios Reproducibles y Auditoría
 
-El proyecto cuenta con **35 pruebas automatizadas** en `tests/` (`tests/test_api.py`, `tests/test_models.py`, `tests/test_nlp.py` y `tests/test_agent.py`):
+El proyecto cuenta con **37 pruebas automatizadas** en `tests/` (`tests/test_api.py`, `tests/test_models.py`, `tests/test_nlp.py` y `tests/test_agent.py`):
 
 ```bash
-# 1. Ejecutar las 35 pruebas completas (26 de Fase 1 + 9 del agente IA)
+# 1. Ejecutar las 37 pruebas completas (26 de Fase 1 + 11 del agente IA)
 python -m pytest tests/ -v
 
 # 2. Auditar coherencia entre sentix_pipeline.joblib, src/config.py y métricas
@@ -162,7 +162,7 @@ python -m src.models.train
 python -m src.models.benchmark
 ```
 
-En `tests/test_agent.py` se validan de forma reproducible y sin costo de API los escenarios clave: reseña positiva válida por QR usando `models/sentix_pipeline.joblib`, queja severa con pausa HITL y corrección de monto, rechazo HITL con bloqueo anti-evasión, ruta alternativa operativa sin invocar ML, entradas incompletas (`< 3` palabras y confianza `< 0.60`), rechazo limpio fuera de alcance, fallo simulado del servicio ML con captura en traza y conmutación automática ante HTTP `429`.
+En `tests/test_agent.py` se validan de forma reproducible y sin costo de API los escenarios clave: reseña positiva válida por QR usando `models/sentix_pipeline.joblib`, rechazo de reseñas QR con menos de 3 palabras (`422`), queja severa con pausa HITL y corrección de monto, ciclo de vida de tickets (`pendiente`, `resuelto`, `abierto`) con compensación HITL diferida enlazada al ticket, rechazo HITL con bloqueo anti-evasión, ruta alternativa operativa sin invocar ML, entradas incompletas (`< 3` palabras y confianza `< 0.60`), rechazo limpio fuera de alcance, fallo simulado del servicio ML con captura en traza y conmutación automática ante HTTP `429`.
 
 ---
 
@@ -192,7 +192,7 @@ proyecto1/
 │   ├── nlp/                     # Normalización, tokenización, stopwords y lemas
 │   ├── models/                  # Entrenamiento, auditoría y benchmark
 │   └── agent/                   # Orquestador, Router, Tool Use, HITL, LLM y Store
-├── tests/                       # 35 pruebas automatizadas (Pytest)
+├── tests/                       # 37 pruebas automatizadas (Pytest)
 ├── .env.example                 # Plantilla pública de variables LLM
 ├── CONTRIBUCIONES.md            # Trazabilidad de aportes
 ├── Dockerfile                   # Empaquetado multi-etapa
